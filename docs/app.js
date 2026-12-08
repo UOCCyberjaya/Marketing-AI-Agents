@@ -58,7 +58,7 @@ function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_mornin
 function today() { return todayISO(); }
 
 // ---------- logo bergerak ----------
-var LOGO = { full: "assets/uoc-logo.png", mark: "assets/uoc-mark.png" };
+var LOGO = window.UOC_LOGO || { full: "", mark: "" };
 var LOGO_FALLBACK = '<svg viewBox="0 0 64 64" class="logo-fb" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e3c96"/><stop offset="1" stop-color="#e0409a"/></linearGradient></defs><circle cx="32" cy="32" r="29" fill="url(#lg)"/><text x="32" y="38" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="800" font-size="19" fill="#fff">UoC</text></svg>';
 function logoHtml(size) {
   var src = size === "sm" ? LOGO.mark : LOGO.full;
@@ -534,9 +534,9 @@ function boot() {
   if (localStorage.getItem("mk_menu_closed") && !window.matchMedia("(max-width: 899px)").matches) document.body.classList.add("menu-closed");
   $("#sideLogo").innerHTML = logoHtml("sm");
   fromHash();
-  var kinds = ["sekolah", "sponsorship", "agensi"];
-  Promise.all(kinds.map(function (k) { return fetch("data/" + k + ".json").then(function (r) { if (!r.ok) throw new Error(k + " " + r.status); return r.json(); }); }))
-    .then(function (all) { kinds.forEach(function (k, i) { SEED[k] = all[i]; }); $("#app").hidden = false; render(); })
-    .catch(function (e) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>" + esc(e.message) + "</small></div>"; renderChrome(); });
+  var kinds = ["sekolah", "sponsorship", "agensi"], D = window.SEED_DATA;
+  if (!D) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>data.js</small></div>"; renderChrome(); return; }
+  kinds.forEach(function (k) { SEED[k] = D[k] || []; });
+  $("#app").hidden = false; render();
 }
 boot();
