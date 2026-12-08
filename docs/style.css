@@ -185,3 +185,15 @@ pre.raw { white-space: pre-wrap; background: var(--soft); border-radius: 12px; p
 .shots label { display: flex; gap: 10px; cursor: pointer; align-items: flex-start; } .shots input { width: 20px; height: 20px; margin-top: 2px; flex: none; } .shots small { display: block; color: var(--muted); }
 .tablewrap { overflow-x: auto; margin-top: 12px; } .tbl { width: 100%; border-collapse: collapse; font-size: 13px; } .tbl th, .tbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; } .tbl th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; }
 .dec.approved { border-left: 5px solid var(--ok); } .dec.rejected { border-left: 5px solid var(--bad); } .dec.pending { border-left: 5px solid var(--gold); }
+
+/* ---------- log masuk ---------- */
+.login-wrap { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; overflow: auto; background: linear-gradient(120deg, #24104d, #4a2a8c 55%, #b93a9a); }
+.login-wrap::before, .login-wrap::after { content: ""; z-index: 0; pointer-events: none; position: absolute; border-radius: 50%; filter: blur(60px); animation: drift 14s ease-in-out infinite; }
+.login-wrap::before { width: 360px; height: 360px; right: 8%; top: 6%; background: rgba(247, 143, 198, .45); } .login-wrap::after { width: 320px; height: 320px; left: 6%; bottom: 4%; background: rgba(150, 110, 235, .5); animation-delay: -6s; }
+.login-card { position: relative; z-index: 2; width: min(420px, 100%); background: #fff; border-radius: 26px; padding: 26px 24px 22px; box-shadow: 0 30px 80px rgba(0, 0, 0, .35); animation: pop .4s ease both; }
+.login-card h1 { font-size: 21px; text-align: center; margin-bottom: 2px; }
+.login-logo { display: grid; place-items: center; margin: -62px 0 18px; } .login-logo .logo-anim.xl { --w: 170px; --h: 134px; }
+.langsw.center { display: flex; width: max-content; margin: 8px auto 14px; }
+.btn.logout { background: #fff; } .chip.glassc { background: rgba(255, 255, 255, .2); color: #fff; backdrop-filter: blur(6px); }
+@media (max-width: 600px) { .btn.logout { padding: 0 10px; } }
+.tbl select { min-height: 34px; padding: 4px 8px; border: 1px solid var(--line2); border-radius: 10px; background: #fff; }

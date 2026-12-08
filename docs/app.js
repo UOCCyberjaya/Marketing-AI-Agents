@@ -14,7 +14,7 @@ function t(k, v) {
   return s;
 }
 function hasT(k) { return I18N[LANG] && I18N[LANG][k] != null; }
-function setLang(l) { LANG = l === "en" ? "en" : "ms"; localStorage.setItem("mk_lang", LANG); document.documentElement.lang = LANG === "en" ? "en" : "ms"; document.title = t("app_title"); render(); }
+function setLang(l) { LANG = l === "en" ? "en" : "ms"; localStorage.setItem("mk_lang", LANG); document.documentElement.lang = LANG === "en" ? "en" : "ms"; document.title = t("app_title"); if (!$("#login").hidden) showLogin(); else render(); }
 function locale() { return LANG === "en" ? "en-GB" : "ms-MY"; }
 
 // ---------- storan tempatan ----------
@@ -28,7 +28,7 @@ var cDate = null;              // tarikh pakej Content yang sedang dipilih
 var NEGERI = ["WP Kuala Lumpur", "Selangor", "WP Putrajaya", "Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan", "Pahang", "Perak", "Perlis", "Pulau Pinang", "Sabah", "Sarawak", "Terengganu", "WP Labuan", "Persekutuan"];
 var STATUS_TERPILIH = ["Dicadang", "Dihubungi", "Lawatan", "MoU", "Aktif", "Tidak berjaya"];
 var DEFAULT_PROFILE = { brand: "Universiti Cyberjaya", business: "", products: "", audience: "", location: "Malaysia", platforms: ["TikTok", "Instagram", "Facebook"], tone: "mesra, jujur, santai tapi profesional", language: "ms", usp: "", monthlyAdsBudgetRM: 1500, bigBudgetRM: 500, notes: "" };
-function P() { return Object.assign({}, DEFAULT_PROFILE, cget("mk_profile", {})); }
+function P() { var base = Object.assign({}, DEFAULT_PROFILE, (window.APP_CONFIG || {}).profile || {}); return isOwner() && cfgGet().profile ? Object.assign(base, cfgGet().profile) : base; }
 
 // ---------- util ----------
 function toast(msg, bad) {
@@ -52,7 +52,39 @@ function download(name, text, type) {
   document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 function csvCell(v) { v = String(v == null ? "" : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-function fullName() { return (localStorage.getItem("mk_name") || "").trim(); }
+var sha256hex = (function () {
+  var K = [], H0 = [], pr = [];
+  for (var c = 2; pr.length < 64; c++) { var ok = true; for (var d = 2; d * d <= c; d++) if (c % d === 0) { ok = false; break; } if (ok) pr.push(c); }
+  function fr(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
+  for (var q = 0; q < 64; q++) K[q] = fr(Math.pow(pr[q], 1 / 3)); for (q = 0; q < 8; q++) H0[q] = fr(Math.pow(pr[q], 1 / 2));
+  function rr(x, n) { return (x >>> n) | (x << (32 - n)); }
+  return function (str) {
+    var s = unescape(encodeURIComponent(str)), b = [], i;
+    for (i = 0; i < s.length; i++) b.push(s.charCodeAt(i));
+    var l = b.length * 8; b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+    var hi = Math.floor(l / 4294967296), lo = l >>> 0;
+    b.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+    var H = H0.slice(), w = new Array(64);
+    for (var o = 0; o < b.length; o += 64) {
+      for (i = 0; i < 16; i++) w[i] = (b[o + 4 * i] << 24) | (b[o + 4 * i + 1] << 16) | (b[o + 4 * i + 2] << 8) | b[o + 4 * i + 3];
+      for (i = 16; i < 64; i++) { var s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+      var A = H[0], B = H[1], C = H[2], D = H[3], E = H[4], F = H[5], G = H[6], Hh = H[7];
+      for (i = 0; i < 64; i++) { var S1 = rr(E, 6) ^ rr(E, 11) ^ rr(E, 25), ch = (E & F) ^ (~E & G), t1 = (Hh + S1 + ch + K[i] + w[i]) | 0, S0 = rr(A, 2) ^ rr(A, 13) ^ rr(A, 22), mj = (A & B) ^ (A & C) ^ (B & C), t2 = (S0 + mj) | 0; Hh = G; G = F; F = E; E = (D + t1) | 0; D = C; C = B; B = A; A = (t1 + t2) | 0; }
+      H[0] = (H[0] + A) | 0; H[1] = (H[1] + B) | 0; H[2] = (H[2] + C) | 0; H[3] = (H[3] + D) | 0; H[4] = (H[4] + E) | 0; H[5] = (H[5] + F) | 0; H[6] = (H[6] + G) | 0; H[7] = (H[7] + Hh) | 0;
+    }
+    return H.map(function (x) { return ("00000000" + (x >>> 0).toString(16)).slice(-8); }).join("");
+  };
+})();
+function ph(id, pw) { var h = sha256hex("uoc-mf|" + String(id).toLowerCase() + "|" + pw); for (var i = 0; i < 2000; i++) h = sha256hex(h + "|" + pw); return h; }
+function cfgGet() { return cget("mk_cfg", {}); }
+function staffList() { var c = cfgGet(); return c.staff || (window.APP_CONFIG || {}).staff || []; }
+function saveStaff(list) { var c = cfgGet(); c.staff = list; cset("mk_cfg", c); }
+function me() { var id = localStorage.getItem("mk_user"); return staffList().filter(function (s) { return s.id === id; })[0] || null; }
+function fullName() { var u = me(); return u ? u.name : ""; }
+function roleOf() { var u = me(); return u ? (u.role === "owner" || u.role === "manager" ? u.role : "staff") : ""; }
+function isOwner() { return roleOf() === "owner"; }
+function canApprove() { return roleOf() === "owner" || roleOf() === "manager"; }
+function genPw() { var al = "abcdefghjkmnpqrstuvwxyz23456789", o = "", r = new Uint32Array(8); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < 8; i++) o += al[r[i] % al.length]; return o; }
 function initials() { var n = fullName().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n[1] ? n[1][0] : "")).toUpperCase() : "?"; }
 function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_morning" : h < 14 ? "g_noon" : h < 19 ? "g_evening" : "g_night"); }
 function today() { return todayISO(); }
@@ -114,7 +146,7 @@ var NAV = [
   { group: "g_ai" },
   { id: "flow", ic: "🤖", sub: ["research", "plan", "content", "creator", "ads", "owner"] },
   { group: "g_sys" },
-  { id: "settings", ic: "⚙️" }
+  { id: "settings", ic: "⚙️", owner: true }
 ];
 var SUBIC = { research: "🔎", plan: "🗺️", content: "✍️", creator: "🎬", ads: "📣", owner: "✅" };
 var VIEWS = ["home", "sekolah", "sponsorship", "agensi", "terpilih", "flow", "research", "plan", "content", "creator", "ads", "owner", "settings"];
@@ -122,7 +154,8 @@ function pendingCount() { return cget("mk_dec", []).filter(function (a) { return
 function navHtml() {
   var out = "", pend = pendingCount();
   NAV.forEach(function (n) {
-    if (n.group) { out += '<div class="grp"><span>' + t(n.group) + "</span></div>"; return; }
+    if (n.group) { if (n.group === "g_sys" && !isOwner()) return; out += '<div class="grp"><span>' + t(n.group) + "</span></div>"; return; }
+    if (n.owner && !isOwner()) return;
     var active = view === n.id || (n.sub && n.sub.indexOf(view) >= 0);
     var item = function (id, ic, cls) { return '<button class="nav-i ' + (cls || "") + ((view === id) ? " on" : "") + '" data-go="' + id + '" title="' + esc(t("nav_" + id)) + '"><span class="ic">' + ic + '</span><span class="lb">' + t("nav_" + id) + (id === "owner" && pend ? '<b class="count">' + pend + "</b>" : "") + "</span></button>"; };
     if (n.sub) {
@@ -135,7 +168,7 @@ function renderChrome() {
   $("#sideNav").innerHTML = navHtml();
   $("#topTitle").textContent = t("ttl_" + view);
   $("#userBtn").textContent = initials();
-  $("#userBtn").title = fullName() || t("set_name");
+  $("#userBtn").title = fullName(); $("#logoutBtn").textContent = t("logout"); $("#logoutBtn").title = t("logout");
   $("#langBM").className = LANG === "ms" ? "on" : ""; $("#langEN").className = LANG === "en" ? "on" : "";
   $("#sideLogoTxt").innerHTML = "<b>Marketing Flow</b><small>" + t("tagline") + "</small>";
   $("#menuClose").title = t("menu_close"); $("#menuBtn").title = t("menu"); $("#scrim").title = t("menu_close");
@@ -171,18 +204,47 @@ document.addEventListener("click", function (e) {
   if (T.closest("#menuBtn")) toggleMenu();
   if (T.closest("#menuClose")) closeMenu();
   if (T.classList.contains("scrim")) document.body.classList.remove("menu-open");
-  if (T.closest("#userBtn")) nameModal();
+  if (T.closest("#userBtn")) userModal();
+  if (T.closest("#logoutBtn") || T.closest("[data-logout]")) logout();
 });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeModal(); document.body.classList.remove("menu-open"); } });
 
-function nameModal() {
-  openModal('<div class="head"><h2>' + t("set_name") + '</h2></div><form id="nameF"><label class="f"><span>' + t("full_name") + '</span><input type="text" name="n" value="' + esc(fullName()) + '" placeholder="' + esc(t("full_name_ph")) + '" required autofocus></label><div class="row"><button class="btn primary" type="submit">' + t("save") + '</button><button class="btn" type="button" data-close>' + t("cancel") + "</button></div></form>", function (el) {
-    $("#nameF", el).onsubmit = function (e) { e.preventDefault(); localStorage.setItem("mk_name", e.target.n.value.trim().replace(/\s+/g, " ")); closeModal(); render(); };
+function exportBackup() { var o = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^mk_/.test(k) && k !== "mk_user") o[k] = localStorage.getItem(k); } download("marketing-flow-backup-" + today() + ".json", JSON.stringify({ app: "marketing-flow", version: 1, data: o }, null, 1), "application/json"); }
+function importBackup(f) {
+  if (!f) return; var rd = new FileReader();
+  rd.onload = function () {
+    try { var j = JSON.parse(rd.result); if (!j || j.app !== "marketing-flow" || !j.data) throw 0; if (!confirm(t("confirm_import"))) return; Object.keys(j.data).forEach(function (k) { if (/^mk_/.test(k) && k !== "mk_user" && (k !== "mk_cfg" || isOwner())) localStorage.setItem(k, j.data[k]); }); toast(t("imported")); setTimeout(function () { location.reload(); }, 600); }
+    catch (err) { toast(t("import_fail"), true); }
+  }; rd.readAsText(f);
+}
+function userModal() {
+  var u = me(); if (!u) return;
+  openModal('<div class="head"><h2>' + esc(u.name) + '</h2></div><div class="kv"><b>' + t("staff_id") + "</b><div>" + esc(u.id) + "</div><b>" + t("role") + "</b><div>" + t("role_" + roleOf()) + "</div>" + (u.title ? "<b>" + t("job_title") + "</b><div>" + esc(u.title) + "</div>" : "") + (u.email ? "<b>" + t("f_emel") + "</b><div>" + esc(u.email) + "</div>" : "") + '</div><div class="small muted" style="margin:14px 0 6px">' + t("data_desc") + '</div><div class="row wrap"><button class="btn sm" id="uExp">⬇ ' + t("export_all") + '</button><label class="btn sm" for="uImp" style="cursor:pointer">⬆ ' + t("import_all") + '</label><input type="file" id="uImp" accept="application/json,.json" hidden></div><div class="row" style="margin-top:16px"><button class="btn bad" data-logout>' + t("logout") + '</button><button class="btn" data-close>' + t("close") + "</button></div>", function (el) {
+    $("#uExp", el).onclick = exportBackup; $("#uImp", el).onchange = function (e) { importBackup(e.target.files[0]); };
   });
 }
+function showLogin() {
+  $("#app").hidden = true; var L = $("#login"); L.hidden = false; var STAFF = staffList();
+  L.innerHTML = '<div class="login-card"><div class="login-logo">' + logoHtml("xl") + '</div><h1>Marketing Flow · AI Agents</h1><div class="muted small" style="text-align:center;margin-bottom:6px">Corporate Marketing, Sponsorship &amp; School · University of Cyberjaya</div>' +
+    '<div class="langsw center" role="group"><button data-lang="ms" class="' + (LANG === "ms" ? "on" : "") + '">BM</button><button data-lang="en" class="' + (LANG === "en" ? "on" : "") + '">EN</button></div>' +
+    '<form id="loginF"><label class="f"><span>' + t("login_pick") + '</span><input type="text" id="loginWho" list="staffList" placeholder="' + esc(t("login_ph")) + '" autocomplete="username" required autofocus></label>' +
+    '<datalist id="staffList">' + STAFF.map(function (s) { return '<option value="' + esc(s.name) + '">' + esc(s.id) + "</option>"; }).join("") + "</datalist>" +
+    '<label class="f"><span>' + t("password") + '</span><input type="password" id="loginPw" autocomplete="current-password" required></label>' +
+    '<button class="btn primary" type="submit" style="width:100%;min-height:46px">' + t("login") + '</button></form><div class="small muted" style="margin-top:12px;text-align:center">' + t("login_hint") + "</div></div>";
+  $("#loginF").onsubmit = function (e) {
+    e.preventDefault();
+    var f = cget("mk_fail", { n: 0, until: 0 }); if (Date.now() < f.until) return toast(t("login_locked", { s: Math.ceil((f.until - Date.now()) / 1000) }), true);
+    var q = $("#loginWho").value.trim().toLowerCase(), pw = $("#loginPw").value;
+    var hit = STAFF.filter(function (s) { return s.name.toLowerCase() === q || s.id.toLowerCase() === q; })[0];
+    if (!hit || !hit.ph || ph(hit.id, pw) !== hit.ph) { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; return toast(t("login_fail"), true); }
+    cset("mk_fail", { n: 0, until: 0 }); localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home");
+  };
+}
+function logout() { closeModal(); localStorage.removeItem("mk_user"); document.body.classList.remove("menu-open"); showLogin(); }
 
 // ---------- render ----------
 function render() {
+  if (view === "settings" && !isOwner()) view = "home";
   renderChrome();
   var fn = { home: renderHome, sekolah: renderSeg, sponsorship: renderSeg, agensi: renderSeg, terpilih: renderSeg, flow: renderFlow, research: renderAgent, plan: renderAgent, content: renderAgent, ads: renderAgent, creator: renderCreator, owner: renderOwner, settings: renderSettings }[view] || renderHome;
   fn();
@@ -198,9 +260,8 @@ function renderHome() {
   var todayPack = (R.content || {})[today()];
   $("#main").innerHTML =
     '<section class="hero"><div class="hero-bg"></div><div class="hero-in">' + logoHtml("xl") +
-    '<div class="hero-txt"><div class="hello">' + greeting() + ',</div><h1 class="who">' + (name ? esc(name) : '<span class="muted-w">' + t("your_name") + "</span>") + '</h1><div class="sub">' + esc(d) + " · Corporate Marketing, Sponsorship &amp; School</div>" +
-    '<button class="btn glass sm" id="editName">✎ ' + (name ? t("change_name") : t("set_name")) + "</button></div></div></section>" +
-    (!name ? '<div class="panel notice small">' + t("name_hint") + "</div>" : "") +
+    '<div class="hero-txt"><div class="hello">' + greeting() + ',</div><h1 class="who">' + esc(name) + '</h1><div class="sub">' + esc(d) + " · Corporate Marketing, Sponsorship &amp; School</div>" +
+    '<span class="chip glassc">' + t("role_" + roleOf()) + "</span>" + ((me() || {}).title ? ' <span class="small" style="opacity:.85">' + esc(me().title) + "</span>" : "") + "</div></div></section>" +
     '<div class="tiles">' +
     '<button class="tile t1" data-go="sekolah" data-sub="smk"><span class="ic">🏫</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori === "SMK"; }) + '</span><span class="l">' + t("tile_smk") + "</span></button>" +
     '<button class="tile t4" data-go="sekolah" data-sub="swasta"><span class="ic">🌏</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori !== "SMK"; }) + '</span><span class="l">' + t("tile_swasta") + "</span></button>" +
@@ -212,7 +273,6 @@ function renderHome() {
     step("research", "01 " + t("nav_research"), (R.research || {}).savedAt) + step("plan", "02 " + t("nav_plan"), (R.plan || {}).savedAt) + step("content", "03 " + t("nav_content"), (todayPack || {}).savedAt) +
     '<li class="row between"><span>04 ' + t("nav_creator") + '</span><span class="muted">' + creatorProgress(today()) + "</span></li>" + step("ads", "05 " + t("nav_ads"), (R.ads || {}).savedAt) +
     '<li class="row between"><span>06 ' + t("nav_owner") + '</span><span class="' + (pend ? "chip warn" : "muted") + '">' + (pend ? t("pending_n", { n: pend }) : t("none_pending")) + "</span></li></ul></div></div>";
-  $("#editName").onclick = nameModal;
 }
 function stLabel(s) { return hasT("st_" + s) ? t("st_" + s) : s; }
 function creatorProgress(date) {
@@ -478,7 +538,7 @@ function renderOwner() {
   var list = cget("mk_dec", []), agentName = { plan: t("nav_plan"), ads: t("nav_ads") };
   var card = function (a) {
     return '<div class="panel dec ' + a.status + '"><div class="row between"><div><b>' + esc(a.title) + '</b><div class="small muted">' + esc(agentName[a.agent] || a.agent) + " · " + fmtTime(a.createdAt) + (a.amount_rm ? " · RM" + Number(a.amount_rm).toLocaleString() : "") + '</div></div><span class="chip ' + (a.status === "approved" ? "ok" : a.status === "rejected" ? "bad" : "warn") + '">' + t("dec_" + a.status) + "</span></div>" + (a.detail ? '<p class="small">' + esc(a.detail) + "</p>" : "") +
-      '<div class="row wrap"><input type="text" data-note="' + esc(a.id) + '" placeholder="' + esc(t("owner_note")) + '" value="' + esc(a.note || "") + '" style="flex:1;min-width:160px"><button class="btn sm ok" data-decide="approved" data-id="' + esc(a.id) + '">✓ ' + t("approve") + '</button><button class="btn sm bad" data-decide="rejected" data-id="' + esc(a.id) + '">✕ ' + t("reject") + '</button><button class="btn sm ghost" data-decide="del" data-id="' + esc(a.id) + '">🗑</button></div></div>';
+      '<div class="row wrap"><input type="text" data-note="' + esc(a.id) + '" placeholder="' + esc(t("owner_note")) + '" value="' + esc(a.note || "") + '" style="flex:1;min-width:160px">' + (canApprove() ? '<button class="btn sm ok" data-decide="approved" data-id="' + esc(a.id) + '">✓ ' + t("approve") + '</button><button class="btn sm bad" data-decide="rejected" data-id="' + esc(a.id) + '">✕ ' + t("reject") + '</button><button class="btn sm ghost" data-decide="del" data-id="' + esc(a.id) + '">🗑</button>' : '<span class="small muted">' + t("owner_only") + "</span>") + '</div></div>';
   };
   var pend = list.filter(function (a) { return a.status === "pending"; }), rest = list.filter(function (a) { return a.status !== "pending"; });
   $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">06 · ' + t("human") + "</div><h1>✅ " + t("nav_owner") + '</h1><div class="muted small">' + t("agent_desc_owner") + '</div></div><button class="btn sm" id="decAdd">+ ' + t("add") + "</button></div>" +
@@ -498,34 +558,71 @@ function renderOwner() {
   };
 }
 
-// ===== Tetapan =====
+// ===== Tetapan (Owner sahaja) =====
 function renderSettings() {
-  var p = P();
+  var p = P(), staff = staffList(), dirty = !!(cfgGet().staff || cfgGet().profile);
   var inp = function (k, lab, type, extra) { return '<label class="f"><span>' + lab + '</span><input type="' + (type || "text") + '" name="' + k + '" value="' + esc(Array.isArray(p[k]) ? p[k].join(", ") : p[k]) + '" ' + (extra || "") + "></label>"; };
   var ta = function (k, lab) { return '<label class="f" style="grid-column:1/-1"><span>' + lab + '</span><textarea name="' + k + '" rows="2">' + esc(p[k]) + "</textarea></label>"; };
   $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_settings") + '</h1><div class="muted small">' + t("settings_desc") + "</div></div></div>" +
-    '<div class="panel"><h2>' + t("your_name") + '</h2><form id="nF" class="row wrap"><input type="text" name="n" value="' + esc(fullName()) + '" placeholder="' + esc(t("full_name_ph")) + '" style="flex:1;min-width:220px"><button class="btn primary" type="submit">' + t("save") + "</button></form></div>" +
+    (dirty ? '<div class="panel warn small">' + t("unpublished") + "</div>" : "") +
+    '<div class="panel"><div class="head"><h2>' + t("staff_mgmt") + '</h2><button class="btn sm primary" id="stAdd">+ ' + t("add") + '</button></div><div class="small muted" style="margin-bottom:8px">' + t("staff_desc") + '</div><div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("staff_id") + "</th><th>" + t("f_nama") + "</th><th>" + t("job_title") + "</th><th>" + t("role") + '</th><th></th></tr></thead><tbody>' +
+    staff.map(function (s) { return "<tr><td>" + esc(s.id) + "</td><td>" + esc(s.name) + '</td><td style="white-space:normal;min-width:160px">' + esc(s.title || "") + '</td><td><select data-role="' + esc(s.id) + '">' + ["owner", "manager", "staff"].map(function (r) { return '<option value="' + r + '" ' + (roleOfStaff(s) === r ? "selected" : "") + ">" + t("role_" + r) + "</option>"; }).join("") + '</select></td><td><button class="btn sm" data-pw="' + esc(s.id) + '" title="' + esc(t("reset_pw")) + '">🔑 ' + t("reset_pw") + '</button> <button class="btn sm ghost" data-rm="' + esc(s.id) + '" title="' + esc(t("delete")) + '">✕</button></td></tr>'; }).join("") + "</tbody></table></div>" +
+    '<div class="small muted" style="margin-top:8px">' + t("role_help") + "</div></div>" +
     '<div class="panel"><h2>' + t("biz_profile") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("biz_profile_desc") + '</div><form id="pF"><div class="grid2">' + inp("brand", t("p_brand")) + inp("business", t("p_business")) + ta("products", t("p_products")) + ta("audience", t("p_audience")) + inp("location", t("p_location")) + inp("platforms", t("p_platforms")) + inp("tone", t("p_tone")) + inp("usp", t("p_usp")) +
     '<label class="f"><span>' + t("p_language") + '</span><select name="language"><option value="ms" ' + (p.language === "ms" ? "selected" : "") + ">Bahasa Malaysia</option><option value=\"en\" " + (p.language === "en" ? "selected" : "") + ">English</option><option value=\"mix\" " + (p.language === "mix" ? "selected" : "") + ">BM + English</option></select></label>" +
     inp("monthlyAdsBudgetRM", t("p_budget"), "number", 'min="0"') + inp("bigBudgetRM", t("p_big"), "number", 'min="0"') + ta("notes", t("p_notes")) + '</div><div class="row" style="margin-top:8px"><button class="btn primary" type="submit">' + t("save") + "</button></div></form></div>" +
-    '<div class="panel"><h2>' + t("data_tools") + '</h2><div class="small muted" style="margin-bottom:10px">' + t("data_desc") + '</div><div class="row wrap"><button class="btn" id="exAll">⬇ ' + t("export_all") + '</button><label class="btn" for="imFile" style="cursor:pointer">⬆ ' + t("import_all") + '</label><input type="file" id="imFile" accept="application/json,.json" hidden><button class="btn bad" id="resetAll">' + t("reset_all") + "</button></div></div>" +
+    '<div class="panel"><h2>' + t("publish") + '</h2><div class="small muted" style="margin-bottom:10px">' + t("publish_desc") + '</div><div class="row wrap"><button class="btn primary" id="exCfg">⬇ ' + t("export_cfg") + '</button><button class="btn" id="dropCfg">↺ ' + t("drop_local") + '</button><button class="btn bad" id="resetAll">' + t("reset_all") + "</button></div></div>" +
     '<div class="panel"><h2>' + t("about") + '</h2><ul class="bul small"><li>' + t("about_1") + "</li><li>" + t("about_2") + "</li><li>" + t("about_3") + "</li></ul></div>";
-  $("#nF").onsubmit = function (e) { e.preventDefault(); localStorage.setItem("mk_name", e.target.n.value.trim().replace(/\s+/g, " ")); toast(t("saved")); renderChrome(); };
   $("#pF").onsubmit = function (e) {
     e.preventDefault(); var o = {}; new FormData(e.target).forEach(function (v, k) { o[k] = v; });
     o.platforms = String(o.platforms || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
     o.monthlyAdsBudgetRM = Number(o.monthlyAdsBudgetRM) || 0; o.bigBudgetRM = Number(o.bigBudgetRM) || 0;
-    cset("mk_profile", o); toast(t("saved"));
+    var c = cfgGet(); c.profile = o; cset("mk_cfg", c); toast(t("saved")); render();
   };
-  $("#exAll").onclick = function () { var o = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^mk_/.test(k)) o[k] = localStorage.getItem(k); } download("marketing-flow-backup-" + today() + ".json", JSON.stringify({ app: "marketing-flow", version: 1, data: o }, null, 1), "application/json"); };
-  $("#imFile").onchange = function (e) {
-    var f = e.target.files[0]; if (!f) return; var rd = new FileReader();
-    rd.onload = function () {
-      try { var j = JSON.parse(rd.result); if (!j || j.app !== "marketing-flow" || !j.data) throw 0; if (!confirm(t("confirm_import"))) return; Object.keys(j.data).forEach(function (k) { if (/^mk_/.test(k)) localStorage.setItem(k, j.data[k]); }); toast(t("imported")); setTimeout(function () { location.reload(); }, 600); }
-      catch (err) { toast(t("import_fail"), true); }
-    }; rd.readAsText(f);
+  $$("[data-role]").forEach(function (sel) {
+    sel.onchange = function () {
+      var list = staffList().map(function (s) { return Object.assign({}, s); }), id = sel.getAttribute("data-role"), s = list.filter(function (x) { return x.id === id; })[0];
+      s.role = sel.value; if (!list.some(function (x) { return x.role === "owner"; })) { toast(t("need_owner"), true); return render(); }
+      saveStaff(list); toast(t("saved")); render();
+    };
+  });
+  $$("[data-pw]").forEach(function (b) { b.onclick = function () { pwModal(b.getAttribute("data-pw")); }; });
+  $$("[data-rm]").forEach(function (b) {
+    b.onclick = function () {
+      var id = b.getAttribute("data-rm"); if (id === (me() || {}).id) return toast(t("cant_remove_self"), true); if (!confirm(t("confirm_del"))) return;
+      saveStaff(staffList().filter(function (x) { return x.id !== id; })); render();
+    };
+  });
+  $("#stAdd").onclick = staffForm;
+  $("#exCfg").onclick = function () {
+    var cfg = { profile: P(), staff: staffList() };
+    download("config.js", "// config.js - konfigurasi kongsi: profil perniagaan dan senarai staf (kata laluan disimpan sebagai cincangan, bukan teks biasa).\n// Owner boleh ubah melalui Tetapan, kemudian Eksport config.js dan ganti fail ini di GitHub.\nwindow.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n", "text/javascript");
   };
+  $("#dropCfg").onclick = function () { if (!confirm(t("confirm_drop"))) return; localStorage.removeItem("mk_cfg"); if (!me()) logout(); else render(); };
   $("#resetAll").onclick = function () { if (!confirm(t("confirm_reset"))) return; Object.keys(localStorage).filter(function (k) { return /^mk_/.test(k) && k !== "mk_lang"; }).forEach(function (k) { localStorage.removeItem(k); }); location.reload(); };
+}
+function roleOfStaff(s) { return s.role === "owner" || s.role === "manager" ? s.role : "staff"; }
+function pwModal(id) {
+  var pw = genPw(), s = staffList().filter(function (x) { return x.id === id; })[0]; if (!s) return;
+  openModal('<div class="head"><h2>🔑 ' + t("reset_pw") + " · " + esc(s.name) + '</h2></div><label class="f"><span>' + t("new_password") + '</span><input type="text" id="newPw" value="' + esc(pw) + '"></label><div class="small muted">' + t("pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="pwSave">' + t("save") + '</button><button class="btn" id="pwCopy">' + t("copy") + '</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
+    $("#pwCopy", el).onclick = function () { copy($("#newPw", el).value); };
+    $("#pwSave", el).onclick = function () {
+      var v = $("#newPw", el).value; if (v.length < 6) return toast(t("pw_short"), true);
+      var list = staffList().map(function (x) { return Object.assign({}, x); }); list.filter(function (x) { return x.id === id; })[0].ph = ph(id, v); saveStaff(list); closeModal(); toast(t("saved"));
+      render();
+    };
+  });
+}
+function staffForm() {
+  openModal('<div class="head"><h2>' + t("add") + " · " + t("staff_mgmt") + '</h2></div><form id="sF"><div class="grid2"><label class="f"><span>' + t("staff_id") + '</span><input name="id" required placeholder="UOC000"></label><label class="f"><span>' + t("f_nama") + '</span><input name="name" required></label><label class="f"><span>' + t("job_title") + '</span><input name="title"></label><label class="f"><span>' + t("f_emel") + '</span><input name="email"></label><label class="f"><span>' + t("role") + '</span><select name="role"><option value="staff">' + t("role_staff") + '</option><option value="manager">' + t("role_manager") + '</option><option value="owner">' + t("role_owner") + '</option></select></label><label class="f"><span>' + t("new_password") + '</span><input name="pw" value="' + esc(genPw()) + '" required></label></div><div class="small muted">' + t("pw_hint") + '</div><div class="row" style="margin-top:10px"><button class="btn primary" type="submit">' + t("save") + '</button><button class="btn" type="button" data-close>' + t("cancel") + "</button></div></form>", function (el) {
+    $("#sF", el).onsubmit = function (e) {
+      e.preventDefault(); var d = {}; new FormData(e.target).forEach(function (v, k) { d[k] = String(v).trim(); });
+      var list = staffList().map(function (x) { return Object.assign({}, x); });
+      if (list.some(function (x) { return x.id.toLowerCase() === d.id.toLowerCase(); })) return toast(t("id_exists"), true);
+      if (d.pw.length < 6) return toast(t("pw_short"), true);
+      list.push({ id: d.id, name: d.name, email: d.email, title: d.title, role: d.role, ph: ph(d.id, d.pw) }); saveStaff(list); closeModal(); toast(t("saved")); render();
+    };
+  });
 }
 
 // ---------- mula ----------
@@ -537,6 +634,6 @@ function boot() {
   var kinds = ["sekolah", "sponsorship", "agensi"], D = window.SEED_DATA;
   if (!D) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>data.js</small></div>"; renderChrome(); return; }
   kinds.forEach(function (k) { SEED[k] = D[k] || []; });
-  $("#app").hidden = false; render();
+  if (me()) { $("#app").hidden = false; render(); } else showLogin();
 }
 boot();
