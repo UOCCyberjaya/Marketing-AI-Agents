@@ -88,6 +88,7 @@ function canEdit() { return roleOf() !== "viewer"; }
 function isOwner() { return roleOf() === "owner"; }
 function canApprove() { return roleOf() === "owner" || roleOf() === "manager"; }
 function expectedHash(s) { var o = cget("mk_pw", {})[s.id]; return o && o.base === s.ph ? o.h : s.ph; }
+function defaultPwUsers() { return staffList().filter(function (s) { return s.ph && s.ph === ph(s.id, DEFAULT_PW); }); }
 function genPw() { var al = "abcdefghjkmnpqrstuvwxyz23456789", o = "", r = new Uint32Array(8); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < 8; i++) o += al[r[i] % al.length]; return o; }
 function initials() { var n = fullName().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n[1] ? n[1][0] : "")).toUpperCase() : "?"; }
 function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_morning" : h < 14 ? "g_noon" : h < 19 ? "g_evening" : "g_night"); }
@@ -221,13 +222,15 @@ function importBackup(f) {
     catch (err) { toast(t("import_fail"), true); }
   }; rd.readAsText(f);
 }
-function changePwModal() {
+var DEFAULT_PW = "Uoc@@123";
+function changePwModal(forced) {
   var u = me(); if (!u) return;
-  openModal('<div class="head"><h2>🔑 ' + t("change_pw") + '</h2></div><form id="cpF"><label class="f"><span>' + t("cur_pw") + '</span><input type="password" name="c" autocomplete="current-password" required></label><label class="f"><span>' + t("new_password") + '</span><input type="password" name="n" autocomplete="new-password" required></label><label class="f"><span>' + t("confirm_pw") + '</span><input type="password" name="m" autocomplete="new-password" required></label><div class="small muted">' + t("change_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" type="submit">' + t("save") + '</button><button class="btn" type="button" data-close>' + t("cancel") + "</button></div></form>", function (el) {
+  openModal('<div class="head"><h2>🔑 ' + t("change_pw") + '</h2></div>' + (forced ? '<div class="panel warn small">' + t("pw_default_warn") + "</div>" : "") + '<form id="cpF"><label class="f"><span>' + t("cur_pw") + '</span><input type="password" name="c" autocomplete="current-password" required></label><label class="f"><span>' + t("new_password") + '</span><input type="password" name="n" autocomplete="new-password" required></label><label class="f"><span>' + t("confirm_pw") + '</span><input type="password" name="m" autocomplete="new-password" required></label><div class="small muted">' + t("change_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" type="submit">' + t("save") + '</button><button class="btn" type="button" data-close>' + t("cancel") + "</button></div></form>", function (el) {
     $("#cpF", el).onsubmit = function (e) {
       e.preventDefault(); var d = {}; new FormData(e.target).forEach(function (v, k) { d[k] = v; });
       if (ph(u.id, d.c) !== expectedHash(u)) return toast(t("cur_pw_wrong"), true);
-      if (d.n.length < 6) return toast(t("pw_short"), true);
+      if (d.n.length < 8) return toast(t("pw_short"), true);
+      if (d.n === DEFAULT_PW) return toast(t("pw_not_default"), true);
       if (d.n !== d.m) return toast(t("pw_mismatch"), true);
       var o = cget("mk_pw", {}); o[u.id] = { h: ph(u.id, d.n), base: u.ph }; cset("mk_pw", o); closeModal(); toast(t("pw_changed"));
     };
@@ -254,6 +257,7 @@ function showLogin() {
     var hit = STAFF.filter(function (s) { return s.name.toLowerCase() === q || s.id.toLowerCase() === q; })[0];
     if (!hit || !hit.ph || ph(hit.id, pw) !== expectedHash(hit)) { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; return toast(t("login_fail"), true); }
     cset("mk_fail", { n: 0, until: 0 }); SESSION_PW = pw; localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home");
+    if (pw === DEFAULT_PW) setTimeout(function () { changePwModal(true); }, 400);
   };
 }
 function aiRun(prompt, done) {
@@ -600,7 +604,7 @@ function renderSettings() {
   var inp = function (k, lab, type, extra) { return '<label class="f"><span>' + lab + '</span><input type="' + (type || "text") + '" name="' + k + '" value="' + esc(Array.isArray(p[k]) ? p[k].join(", ") : p[k]) + '" ' + (extra || "") + "></label>"; };
   var ta = function (k, lab) { return '<label class="f" style="grid-column:1/-1"><span>' + lab + '</span><textarea name="' + k + '" rows="2">' + esc(p[k]) + "</textarea></label>"; };
   $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_settings") + '</h1><div class="muted small">' + t("settings_desc") + "</div></div></div>" +
-    (dirty ? '<div class="panel warn small">' + t("unpublished") + "</div>" : "") +
+    (dirty ? '<div class="panel warn small">' + t("unpublished") + "</div>" : "") + (defaultPwUsers().length ? '<div class="panel warn small">' + t("default_pw_users", { n: defaultPwUsers().map(function (s) { return s.name.split(" ")[0]; }).join(", ") }) + "</div>" : "") +
     '<div class="panel"><div class="head"><h2>' + t("staff_mgmt") + '</h2><button class="btn sm primary" id="stAdd">+ ' + t("add") + '</button></div><div class="small muted" style="margin-bottom:8px">' + t("staff_desc") + '</div><div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("staff_id") + "</th><th>" + t("f_nama") + "</th><th>" + t("job_title") + "</th><th>" + t("role") + '</th><th></th></tr></thead><tbody>' +
     staff.map(function (s) { return "<tr><td>" + esc(s.id) + "</td><td>" + esc(s.name) + '</td><td style="white-space:normal;min-width:160px">' + esc(s.title || "") + '</td><td><select data-role="' + esc(s.id) + '">' + ["owner", "manager", "staff", "viewer"].map(function (r) { return '<option value="' + r + '" ' + (roleOfStaff(s) === r ? "selected" : "") + ">" + t("role_" + r) + "</option>"; }).join("") + '</select></td><td><button class="btn sm" data-pw="' + esc(s.id) + '" title="' + esc(t("reset_pw")) + '">🔑 ' + t("reset_pw") + '</button> <button class="btn sm ghost" data-rm="' + esc(s.id) + '" title="' + esc(t("delete")) + '">✕</button></td></tr>'; }).join("") + "</tbody></table></div>" +
     '<div class="small muted" style="margin-top:8px">' + t("role_help") + "</div></div>" +
@@ -646,7 +650,7 @@ function pwModal(id) {
   openModal('<div class="head"><h2>🔑 ' + t("reset_pw") + " · " + esc(s.name) + '</h2></div><label class="f"><span>' + t("new_password") + '</span><input type="text" id="newPw" value="' + esc(pw) + '"></label><div class="small muted">' + t("pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="pwSave">' + t("save") + '</button><button class="btn" id="pwCopy">' + t("copy") + '</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
     $("#pwCopy", el).onclick = function () { copy($("#newPw", el).value); };
     $("#pwSave", el).onclick = function () {
-      var v = $("#newPw", el).value; if (v.length < 6) return toast(t("pw_short"), true);
+      var v = $("#newPw", el).value; if (v.length < 8) return toast(t("pw_short"), true);
       var list = staffList().map(function (x) { return Object.assign({}, x); }); list.filter(function (x) { return x.id === id; })[0].ph = ph(id, v); saveStaff(list); closeModal(); toast(t("saved"));
       render();
     };
@@ -658,7 +662,7 @@ function staffForm() {
       e.preventDefault(); var d = {}; new FormData(e.target).forEach(function (v, k) { d[k] = String(v).trim(); });
       var list = staffList().map(function (x) { return Object.assign({}, x); });
       if (list.some(function (x) { return x.id.toLowerCase() === d.id.toLowerCase(); })) return toast(t("id_exists"), true);
-      if (d.pw.length < 6) return toast(t("pw_short"), true);
+      if (d.pw.length < 8) return toast(t("pw_short"), true);
       list.push({ id: d.id, name: d.name, email: d.email, title: d.title, role: d.role, ph: ph(d.id, d.pw) }); saveStaff(list); closeModal(); toast(t("saved")); render();
     };
   });
