@@ -240,6 +240,29 @@ function pushHistory_(key, item, max) {
   writeJSON_(key, hist);
 }
 
+// ---- CacheService (kurangkan bacaan Sheet untuk panggilan yang kerap) ----
+function cacheGet_(key) {
+  try {
+    var c = CacheService.getScriptCache();
+    var head = c.get(key + "#n");
+    if (!head) return null;
+    var n = Number(head), parts = [];
+    for (var i = 0; i < n; i++) { var part = c.get(key + "#" + i); if (part === null) return null; parts.push(part); }
+    return JSON.parse(parts.join(""));
+  } catch (e) { return null; }
+}
+function cachePut_(key, value, seconds) {
+  try {
+    var c = CacheService.getScriptCache();
+    var json = JSON.stringify(value), obj = {}, n = 0;
+    for (var i = 0; i < json.length; i += 90000) { obj[key + "#" + n] = json.slice(i, i + 90000); n++; }
+    obj[key + "#n"] = String(n);
+    c.putAll(obj, seconds || 600);
+  } catch (e) {}
+}
+function cacheDrop_(key) {
+  try { var c = CacheService.getScriptCache(); var keys = [key + "#n"]; for (var i = 0; i < 12; i++) keys.push(key + "#" + i); c.removeAll(keys); } catch (e) {}
+}
 function today_(d) { return Utilities.formatDate(d || new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); }
 function newId_(p) { return p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function merge_(a, b) { var o = {}; for (var k in a) o[k] = a[k]; for (var k2 in b) o[k2] = b[k2]; return o; }
@@ -293,7 +316,11 @@ function staffAll_() {
   });
 }
 function staffNames_() {
-  return staffAll_().filter(function (s) { return s.active; }).map(function (s) { return { staffId: s.staffId, name: s.name, role: s.role }; });
+  var hit = cacheGet_("staffNames");
+  if (hit) return hit;
+  var out = staffAll_().filter(function (s) { return s.active; }).map(function (s) { return { staffId: s.staffId, name: s.name, role: s.role }; });
+  cachePut_("staffNames", out, 600);
+  return out;
 }
 function normPin_(v) { return String(v === null || v === undefined ? "" : v).replace(/^'/, "").trim(); }
 // PIN lalai = nombor dalam Staff ID (UOC436 -> 436). Sheets menyimpan nombor tanpa sifar depan,
@@ -348,6 +375,7 @@ function staffSave_(p) { // {staffId, role?, active?, pin?, email?}
       if (p.pin !== undefined) { sheet_("Staff").getRange(rows[i]._row, 6).setNumberFormat("@"); upd.pin = String(p.pin).trim(); }
       if (p.email !== undefined) upd.email = p.email;
       updateRow_("Staff", rows[i]._row, upd);
+      cacheDrop_("staffNames");
       return { ok: true };
     }
   }
@@ -357,6 +385,7 @@ function staffAdd_(p) {
   if (!p.staffId || !p.name) throw new Error("Staff ID dan nama diperlukan");
   appendRow_("Staff", { staffId: p.staffId, name: p.name, email: p.email || "", department: p.department || "", role: p.role || "creator", pin: "", active: "TRUE" });
   if (p.pin) staffSave_({ staffId: p.staffId, pin: p.pin });
+  cacheDrop_("staffNames");
   return { ok: true };
 }
 
@@ -759,12 +788,16 @@ function segSheet_(kind) {
 function segList_(kind) {
   var name = segSheet_(kind);
   var cols = SHEETS[name];
+  var hit = cacheGet_("seg:" + kind);
+  if (hit) return hit;
   if (!rows_(name).length && typeof SEGMENT_SEED !== "undefined" && SEGMENT_SEED[kind]) segImport_(kind, false); // seed sekali bila sheet kosong
-  return rows_(name).filter(function (r) { return String(r.id) !== ""; }).map(function (r) {
+  var out = rows_(name).filter(function (r) { return String(r.id) !== ""; }).map(function (r) {
     var o = {};
     cols.forEach(function (c) { o[c] = r[c] === null || r[c] === undefined ? "" : (r[c] instanceof Date ? r[c].toISOString() : String(r[c])); });
     return o;
   });
+  cachePut_("seg:" + kind, out, 1800);
+  return out;
 }
 function segClean_(name, row, user) {
   var cols = SHEETS[name];
@@ -780,18 +813,19 @@ function segSave_(kind, row, user) { // row tanpa id = tambah; dengan id = kemas
   var label = name === "Sponsorship" || name === "Agensi" || name === "Sekolah" ? "nama" : "sekolah";
   if (row.id) {
     var rows = rows_(name);
-    for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(row.id)) { updateRow_(name, rows[i]._row, o); return { ok: true, id: String(row.id) }; }
+    for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(row.id)) { updateRow_(name, rows[i]._row, o); cacheDrop_("seg:" + kind); return { ok: true, id: String(row.id) }; }
     throw new Error("Rekod tidak dijumpai");
   }
   if (!o[label]) throw new Error("Nama diperlukan");
   o.id = newId_(kind.slice(0, 2));
   appendRow_(name, o);
+  cacheDrop_("seg:" + kind);
   return { ok: true, id: o.id };
 }
 function segDelete_(kind, id) {
   var name = segSheet_(kind);
   var rows = rows_(name);
-  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_(name).deleteRow(rows[i]._row); forget_(name); return { ok: true }; }
+  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_(name).deleteRow(rows[i]._row); forget_(name); cacheDrop_("seg:" + kind); return { ok: true }; }
   throw new Error("Rekod tidak dijumpai");
 }
 // Import seed (SegmentSeed.gs). Tanpa force: hanya tambah rekod yang belum ada (padan nama+negeri). Dengan force: tambah semua.
@@ -816,6 +850,7 @@ function segImport_(kind, force) {
     var sh = sheet_(name);
     sh.getRange(sh.getLastRow() + 1, 1, out.length, cols.length).setValues(out);
     forget_(name);
+    cacheDrop_("seg:" + kind);
   }
   return { ok: true, added: out.length, total: rows_(name).length };
 }
