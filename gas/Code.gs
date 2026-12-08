@@ -64,6 +64,11 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || "{}"); } catch (err) {}
   var out;
+  // Laman statik (docs/ v3) memanggil proksi AI dengan {id, pw, prompt} atau {aiAction, id, pw, ...}; jawapan rata {ok, text|data, error}.
+  if (body.aiAction || (body.prompt != null && !body.action)) {
+    try { out = aiProxy_(body); } catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
   try { out = { ok: true, data: api(body.action, body.payload || {}, body.token || "") }; }
   catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
@@ -870,4 +875,145 @@ function segAi_(kind, query) {
     tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 4 }], schema: schema, effort: "low", maxTokens: 6000
   });
   return { rows: res.data.rows || [], note: res.data.note || "", usage: res.usage };
+}
+
+// ======================================================================
+// Proksi AI untuk laman statik (docs/ v3: login + data dalam pelayar).
+// Staf disahkan dengan config.js yang sama yang laman guna (diambil dari GitHub Pages, cache 10 minit),
+// hash kata laluan dikira di sini dengan formula yang sama seperti app.js ph(id, pw).
+// Script Properties: ANTHROPIC_API_KEY, AI_MODEL (pilihan), DAILY_LIMIT (lalai 30 sehari setiap staf),
+// PWH_<ID> = {h, base} bila staf menukar kata laluan sendiri (mencerminkan mk_pw dalam pelayar).
+// ======================================================================
+var AI_DAILY_LIMIT_DEFAULT = 30;
+function aiProxy_(b) {
+  if (b.aiAction === "photos") return { ok: true, data: photoThumbs_() }; // thumbnail avatar semua staf (tanpa kata laluan)
+  var s = aiAuth_(b.id, b.pw);
+  if (b.aiAction === "photoSet" || b.aiAction === "photoDel" || b.aiAction === "photoFull") return photoAction_(s, b);
+  var props = PropertiesService.getScriptProperties();
+  var act = b.aiAction || "run";
+  if (act === "status") {
+    return { ok: true, data: { hasKey: !!getApiKey_(), keyHint: aiKeyHint_(), model: aiModel_(), models: MODELS, limit: aiLimit_(), used: aiUsed_(s.id), role: s.role } };
+  }
+  if (act === "setKey") {
+    if (s.role !== "owner") throw new Error("Hanya Owner boleh menukar kunci API");
+    if (b.clear) props.deleteProperty("ANTHROPIC_API_KEY");
+    else if (b.key) {
+      var k = String(b.key).trim();
+      if (!/^sk-ant-/.test(k)) throw new Error("Kunci tidak sah. Kunci Anthropic bermula dengan sk-ant-");
+      props.setProperty("ANTHROPIC_API_KEY", k);
+    }
+    if (b.model && MODELS[b.model]) props.setProperty("AI_MODEL", b.model);
+    if (b.limit) props.setProperty("DAILY_LIMIT", String(Math.max(1, Math.min(500, Number(b.limit) || AI_DAILY_LIMIT_DEFAULT))));
+    return { ok: true, data: { hasKey: !!getApiKey_(), keyHint: aiKeyHint_(), model: aiModel_(), limit: aiLimit_() } };
+  }
+  if (act === "testKey") {
+    if (s.role !== "owner") throw new Error("Hanya Owner boleh menguji kunci");
+    var r = claudeAsk_({ system: "Reply with exactly: OK", user: "ping", maxTokens: 20, model: aiModel_() });
+    return { ok: true, data: { reply: r.text, model: r.model } };
+  }
+  if (act === "pwSet") {
+    var npw = String(b.npw || "");
+    if (npw.length < 8) throw new Error("Kata laluan baharu terlalu pendek");
+    props.setProperty("PWH_" + s.id, JSON.stringify({ h: aiHash_(s.id, npw), base: s.ph }));
+    CacheService.getScriptCache().remove(aiAuthKey_(s.id, b.pw));
+    return { ok: true, data: {} };
+  }
+  if (act !== "run") throw new Error("Tindakan tidak dikenali");
+  // ---- jana ----
+  if (s.role === "viewer") throw new Error("Peranan Lihat sahaja tidak boleh menggunakan AI");
+  if (!getApiKey_()) throw new Error("Kunci API Anthropic belum dipasang. Owner pasang di Tetapan > Sambungan AI.");
+  var prompt = String(b.prompt || "");
+  if (!prompt.trim()) throw new Error("Prompt kosong");
+  if (prompt.length > 60000) throw new Error("Prompt terlalu panjang");
+  var used = aiUsed_(s.id);
+  if (used >= aiLimit_()) throw new Error("Had harian " + aiLimit_() + " permintaan AI telah dicapai. Cuba esok.");
+  var opts = { system: "Follow the user's instructions exactly. When a JSON format is requested, reply with valid JSON only, no code fences.", user: prompt, maxTokens: 8000, model: aiModel_() };
+  if (/use web search/i.test(prompt)) opts.tools = [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }];
+  var res = claudeAsk_(opts);
+  aiCount_(s.id, used + 1);
+  return { ok: true, text: res.text, model: res.model, usage: res.usage };
+}
+function aiModel_() { var m = PropertiesService.getScriptProperties().getProperty("AI_MODEL"); return MODELS[m] ? m : "claude-sonnet-5-5"; }
+function aiLimit_() { return Number(PropertiesService.getScriptProperties().getProperty("DAILY_LIMIT")) || AI_DAILY_LIMIT_DEFAULT; }
+function aiKeyHint_() { var k = getApiKey_(); return k ? k.slice(0, 7) + "…" + k.slice(-4) : ""; }
+function aiDayKey_(id) { return "AIUSE_" + Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "yyyyMMdd") + "_" + id; }
+function aiUsed_(id) { return Number(CacheService.getScriptCache().get(aiDayKey_(id))) || 0; }
+function aiCount_(id, n) { CacheService.getScriptCache().put(aiDayKey_(id), String(n), 21600); }
+function sha256hex_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(function (x) { return ("0" + (x & 255).toString(16)).slice(-2); }).join("");
+}
+// Sama seperti app.js: h = sha256("uoc-mf|" + id.toLowerCase() + "|" + pw); ulang 2000 kali h = sha256(h + "|" + pw)
+function aiHash_(id, pw) { var h = sha256hex_("uoc-mf|" + String(id).toLowerCase() + "|" + pw); for (var i = 0; i < 2000; i++) h = sha256hex_(h + "|" + pw); return h; }
+function aiAuthKey_(id, pw) { return "AIAUTH_" + sha256hex_("k|" + id + "|" + pw).slice(0, 40); }
+function aiStaff_() {
+  var c = CacheService.getScriptCache(), hit = c.get("AI_STAFF");
+  if (hit) return JSON.parse(hit);
+  var txt = UrlFetchApp.fetch(SITE_URL + "config.js?t=" + Date.now(), { muteHttpExceptions: true }).getContentText();
+  var m = txt.match(/APP_CONFIG\s*=\s*(\{[\s\S]*\})\s*;?\s*$/);
+  if (!m) throw new Error("config.js laman tidak dapat dibaca");
+  var list = (JSON.parse(m[1]).staff || []).map(function (s) { return { id: s.id, name: s.name, role: s.role || "staff", ph: s.ph }; });
+  c.put("AI_STAFF", JSON.stringify(list), 600);
+  return list;
+}
+function aiAuth_(id, pw) {
+  id = String(id || "").trim(); pw = String(pw || "");
+  if (!id || !pw) throw new Error("Kata laluan diperlukan");
+  var s = aiStaff_().filter(function (x) { return x.id.toLowerCase() === id.toLowerCase(); })[0];
+  if (!s || !s.ph) throw new Error("Staf tidak dikenali");
+  var cache = CacheService.getScriptCache(), ck = aiAuthKey_(s.id, pw);
+  var ov = null; try { ov = JSON.parse(PropertiesService.getScriptProperties().getProperty("PWH_" + s.id) || "null"); } catch (e) {}
+  var expected = ov && ov.base === s.ph ? ov.h : s.ph;
+  if (cache.get(ck) !== expected) {
+    if (aiHash_(s.id, pw) !== expected) throw new Error("Kata laluan salah");
+    cache.put(ck, expected, 21600);
+  }
+  return s;
+}
+
+// ======================================================================
+// Gambar staf (muat naik sendiri, full HD). Disimpan dalam sheet "Photos" Google Sheet data:
+// lajur A key ("<ID>|thumb" atau "<ID>|full"), B updatedAt, C bilangan cebisan, D.. cebisan data URL (45k aksara setiap sel; had sel 50k).
+// Staf boleh tukar gambar sendiri; Owner boleh tukar gambar sesiapa.
+// ======================================================================
+var PHOTO_CHUNK = 45000;
+function photoSheet_() {
+  var ss = getSS_(), sh = ss.getSheetByName("Photos");
+  if (!sh) { sh = ss.insertSheet("Photos"); sh.appendRow(["key", "updatedAt", "chunks", "data"]); sh.setFrozenRows(1); }
+  return sh;
+}
+function photoRows_() {
+  var sh = photoSheet_(), last = sh.getLastRow();
+  if (last < 2) return [];
+  var w = sh.getLastColumn();
+  return sh.getRange(2, 1, last - 1, w).getValues().map(function (r, i) { return { row: i + 2, key: String(r[0]), at: r[1], n: Number(r[2]) || 0, data: r.slice(3, 3 + (Number(r[2]) || 0)).join("") }; });
+}
+function photoPut_(key, dataUrl) {
+  var sh = photoSheet_(), rows = photoRows_(), hit = rows.filter(function (r) { return r.key === key; })[0];
+  var parts = []; for (var i = 0; i < dataUrl.length; i += PHOTO_CHUNK) parts.push(dataUrl.slice(i, i + PHOTO_CHUNK));
+  var row = hit ? hit.row : sh.getLastRow() + 1;
+  if (hit) sh.getRange(row, 1, 1, sh.getLastColumn()).clearContent();
+  sh.getRange(row, 1, 1, 3 + parts.length).setValues([[key, new Date().toISOString(), parts.length].concat(parts)]);
+}
+function photoDel_(key) { photoRows_().filter(function (r) { return r.key === key; }).reverse().forEach(function (r) { photoSheet_().deleteRow(r.row); }); }
+function photoThumbs_() {
+  var c = CacheService.getScriptCache(), hit = cacheGet_("PHOTO_THUMBS");
+  if (hit) return hit;
+  var out = {};
+  photoRows_().forEach(function (r) { var m = r.key.match(/^(.+)\|thumb$/); if (m) out[m[1]] = { src: r.data, at: r.at }; });
+  cachePut_("PHOTO_THUMBS", out, 1800);
+  return out;
+}
+function photoAction_(s, b) {
+  var target = String(b.target || s.id);
+  if (target !== s.id && s.role !== "owner") throw new Error("Hanya Owner boleh menukar gambar staf lain");
+  if (!aiStaff_().some(function (x) { return x.id === target; })) throw new Error("Staf tidak dikenali");
+  if (b.aiAction === "photoFull") { var f = photoRows_().filter(function (r) { return r.key === target + "|full"; })[0]; return { ok: true, data: { src: f ? f.data : "" } }; }
+  if (b.aiAction === "photoDel") { photoDel_(target + "|thumb"); photoDel_(target + "|full"); cacheDrop_("PHOTO_THUMBS"); return { ok: true, data: {} }; }
+  var thumb = String(b.thumb || ""), full = String(b.full || "");
+  if (!/^data:image\/(jpeg|png|webp);base64,/.test(thumb) || !/^data:image\/(jpeg|png|webp);base64,/.test(full)) throw new Error("Format gambar tidak sah");
+  if (thumb.length > 300000) throw new Error("Thumbnail terlalu besar");
+  if (full.length > 6000000) throw new Error("Gambar terlalu besar (had ~4 MB)");
+  photoPut_(target + "|thumb", thumb); photoPut_(target + "|full", full);
+  cacheDrop_("PHOTO_THUMBS");
+  return { ok: true, data: { src: thumb } };
 }

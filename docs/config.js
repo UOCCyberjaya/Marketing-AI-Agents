@@ -1,6 +1,7 @@
 // config.js - konfigurasi kongsi: profil perniagaan dan senarai staf (kata laluan disimpan sebagai cincangan, bukan teks biasa).
 // Owner boleh ubah melalui Tetapan, kemudian Eksport config.js dan ganti fail ini di GitHub.
 window.APP_CONFIG = {
+  "aiUrl": "https://script.google.com/macros/s/AKfycbyE5mLee6HA5QtCos8O9Wf1WxxaNs--COxMfSqmcddNBIqF3cAChU7MBCiW07IPjGXq/exec",
   "profile": {
     "brand": "Universiti Cyberjaya",
     "business": "",

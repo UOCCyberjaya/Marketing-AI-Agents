@@ -3,7 +3,7 @@
 Laman statik untuk pasukan **Corporate Marketing, Sponsorship & School**. Dihoskan di GitHub Pages dari folder `docs/`:
 https://uoccyberjaya.github.io/Marketing-AI-Agents/
 
-**Tiada pelayan, tiada log masuk, tiada kunci API.** Semuanya berjalan dalam pelayar.
+Laman berjalan dalam pelayar. Apps Script (folder `gas/`) hanya digunakan sebagai proksi AI (kunci API) dan simpanan gambar staf.
 
 ## Ciri
 
@@ -58,14 +58,13 @@ python -m http.server 8000
 ```
 Buka http://localhost:8000. Laman juga boleh dibuka terus dari fail `index.html`.
 
-## Sambungan AI automatik (pilihan)
+## Sambungan AI automatik dan gambar staf
 
-Secara lalai laman menjana prompt yang anda tampal sendiri ke AI. Untuk butang **⚡ Jana dengan AI**, pasang `ai-proxy/Code.gs` sebagai projek Apps Script berasingan:
+Proksi AI dan simpanan gambar berjalan dalam projek Apps Script sedia ada (folder `gas/`, akaun arilfahmi9). URL `/exec` sudah dimasukkan dalam `docs/config.js` (`aiUrl`), jadi tiada langkah pemasangan.
 
-1. script.google.com, projek baharu, tampal `ai-proxy/Code.gs`.
-2. Project Settings > Script Properties: `ANTHROPIC_API_KEY` (kunci baharu), `STAFF_JSON` (salin dari Tetapan > Salin STAFF_JSON untuk AI). Pilihan: `DAILY_LIMIT` (lalai 30 sehari setiap staf).
-3. Jalankan fungsi `testKey` sekali dan beri kebenaran, kemudian Deploy > New deployment > Web app (Execute as: Me, Access: Anyone).
-4. Salin URL `/exec`, tampal di Tetapan > Sambungan AI automatik, kemudian Eksport config.js dan ganti di GitHub.
-5. Selepas menukar kata laluan atau peranan staf, salin STAFF_JSON semula ke Script Properties.
-
-Kunci API kekal di Apps Script. Peranan Lihat sahaja tidak boleh menggunakan AI.
+- **Kunci API:** Owner buka **Tetapan → Sambungan AI automatik**, tampal kunci Anthropic (sk-ant-...), Simpan, Uji kunci. Kunci disimpan dalam Script Properties, tidak pernah dalam laman atau GitHub. Model lalai Sonnet 5.5 (Laju), boleh tukar ke Opus 5.5.
+- **Pengesahan:** proksi membaca `config.js` dari GitHub Pages (cache 10 minit) dan mengira hash kata laluan dengan formula yang sama seperti `app.js`. Bila staf menukar kata laluan sendiri, hash baharu turut disimpan di proksi.
+- **Had:** 30 permintaan AI sehari setiap staf (Script Property `DAILY_LIMIT`). Peranan Lihat sahaja tidak boleh guna AI. Prompt Research mendapat web search (maks 3 carian).
+- **Gambar staf:** setiap staf muat naik gambar sendiri (klik avatar → Muat naik gambar); Owner boleh muat naik untuk sesiapa di Tetapan (butang 📷). Pelayar menyimpan versi full HD (sisi panjang maks 1920px) dan thumbnail 480px ke sheet `Photos` dalam Google Sheet data. Thumbnail boleh dibaca tanpa log masuk (untuk avatar).
+- URL `/exec` dibuka terus kini mengubah hala ke laman GitHub Pages.
+- Deploy backend: `powershell -NoProfile -ExecutionPolicy Bypass -File C:UsersApexMarketing-AI-Agents-gas-arilDeploy.ps1 -Desc "..."`

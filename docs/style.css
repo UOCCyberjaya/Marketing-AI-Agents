@@ -204,3 +204,61 @@ pre.raw { white-space: pre-wrap; background: var(--soft); border-radius: 12px; p
 html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .btn { transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease; } .btn:active { transform: scale(.97); }
 .btn.is-busy { opacity: .7; pointer-events: none; }
+
+/* ======================================================================
+   v3.1 (2026-12-08): menu lebih kecil, kandungan penuh skrin, popup log masuk, gambar staf, grid halaman
+   ====================================================================== */
+:root { --rail: 64px; --wide: 228px; }
+/* menu kecil */
+.side { padding: 10px 8px; }
+.side-head { height: 52px; gap: 10px; }
+.side-logo { width: 46px; }
+.side .logo-anim.sm { --w: 42px; --h: 42px; }
+.brandtxt b { font-size: 14.5px; } .brandtxt small { font-size: 10.5px; }
+.grp { height: 22px; margin-top: 6px; padding: 0 10px; font-size: 9.5px; }
+.grp::before { left: 18px; width: 28px; }
+.nav-i { height: 38px; gap: 11px; padding: 0 12px; font-size: 13.5px; border-radius: 10px; }
+.nav-i .ic { width: 22px; font-size: 16.5px; }
+.nav-i.s { height: 33px; padding-left: 22px; font-size: 13px; }
+.side-foot { padding: 8px 10px; font-size: 10.5px; }
+@media (max-width: 899px) { .side { width: 250px; } }
+/* penuh skrin: kandungan isi lebar halaman */
+.main { max-width: none; width: 100%; padding: 18px clamp(14px, 2.2vw, 32px) 48px; }
+.topbar { height: 56px; padding: 0 clamp(10px, 2vw, 28px); }
+.hero { padding: 24px clamp(18px, 2.5vw, 36px); }
+.tiles { gap: clamp(10px, 1.2vw, 18px); }
+.quick { gap: clamp(10px, 1.2vw, 18px); }
+/* grid halaman */
+.reclist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); align-items: start; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+.dec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 0 14px; align-items: start; }
+.set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+.flow .fnode { min-height: 150px; }
+@media (max-width: 1100px) { .split, .set-grid { grid-template-columns: 1fr; } }
+/* log masuk: subtajuk 2 baris */
+.login-sub { display: flex; flex-direction: column; align-items: center; gap: 1px; margin: 4px 0 8px; text-align: center; color: var(--muted); }
+.login-sub span:first-child { font-size: 13px; font-weight: 600; color: var(--navy2); white-space: nowrap; }
+.login-sub span:last-child { font-size: 12.5px; }
+@media (max-width: 380px) { .login-sub span:first-child { white-space: normal; } }
+/* popup di atas skrin log masuk */
+.modal { z-index: 100; } .toast { z-index: 110; }
+.alert-pop { text-align: center; padding: 6px 4px 2px; }
+.alert-pop .alert-ic { width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--rose), var(--bad)); box-shadow: 0 8px 22px rgba(210, 59, 75, .35); }
+.alert-pop p { color: var(--muted); margin: 8px 0 16px; }
+.alert-pop .btn { min-width: 120px; }
+.modal-card:has(.alert-pop) { width: min(380px, 100%); }
+/* gambar staf */
+.avatar { overflow: hidden; padding: 0; display: grid; place-items: center; }
+.avatar.has-photo { background: #fff; outline: 2px solid #fff; box-shadow: 0 0 0 4px rgba(229, 64, 155, .35); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.logo-anim.photo { --w: 150px; --h: 150px; }
+.logo-anim.photo .lbadge { padding: 0; border-radius: 50%; }
+.logo-anim.photo .ring { border-radius: 50%; }
+.logo-anim.photo img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; animation: none; }
+.user-head { justify-content: flex-start; align-items: center; gap: 14px; }
+.user-photo { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; box-shadow: var(--shadow); flex: none; }
+.mini-ph { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; }
+.mini-ph.none { display: inline-grid; place-items: center; background: var(--soft); color: var(--navy2); font-size: 10.5px; font-weight: 700; }
+.tbl .btn.ghost { min-height: 28px; padding: 0 6px; }
+/* panel kunci API */
+.howkey { margin-top: 12px; font-size: 13px; } .howkey summary { cursor: pointer; font-weight: 600; color: var(--navy2); }

@@ -100,6 +100,59 @@ var DEF_CACHE = {};
 function defaultPwUsers() { return staffList().filter(function (s) { return s.ph && DEF_CACHE[s.id + s.ph] === true; }); }
 function scanDefaultPw(done) { var todo = staffList().filter(function (s) { return s.ph && DEF_CACHE[s.id + s.ph] === undefined; }); if (!todo.length) return done(); Promise.all(todo.map(function (s) { return phA(s.id, DEFAULT_PW).then(function (h) { DEF_CACHE[s.id + s.ph] = h === s.ph; }); })).then(done); }
 function genPw() { var al = "abcdefghjkmnpqrstuvwxyz23456789", o = "", r = new Uint32Array(8); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < 8; i++) o += al[r[i] % al.length]; return o; }
+// Gambar staf: medan "photo" dalam config.js (cth. "staff/UOC436.jpg"); tiada gambar = inisial / logo UoC.
+function photoOf(u) { if (!u) return ""; var p = cget("mk_photos", {})[u.id]; return p && p.src ? p.src : (u.photo ? String(u.photo) : ""); }
+// Ambil thumbnail semua staf dari proksi (cache dalam localStorage); lukis semula jika berubah.
+function loadPhotos() {
+  if (!aiUrl()) return;
+  fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ aiAction: "photos" }) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (!j.ok || !j.data) return;
+      var old = JSON.stringify(cget("mk_photos", {})), nu = JSON.stringify(j.data);
+      if (old !== nu) { cset("mk_photos", j.data); if (me() && !$("#app").hidden) render(); }
+    }).catch(function () {});
+}
+// Fail gambar -> {full: JPEG sisi panjang maks 1920px (full HD), thumb: segi empat 480px}
+function prepPhoto(file, cb) {
+  if (!file || !/^image\//.test(file.type)) return toast(t("photo_bad"), true);
+  var url = URL.createObjectURL(file), im = new Image();
+  im.onload = function () {
+    var W = im.naturalWidth, H = im.naturalHeight, k = Math.min(1, 1920 / Math.max(W, H));
+    var c1 = document.createElement("canvas"); c1.width = Math.round(W * k); c1.height = Math.round(H * k);
+    c1.getContext("2d").drawImage(im, 0, 0, c1.width, c1.height);
+    var sq = Math.min(W, H), c2 = document.createElement("canvas"); c2.width = c2.height = 480;
+    var g = c2.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, (W - sq) / 2, Math.max(0, (H - sq) / 2 - (H - sq) * 0.15), sq, sq, 0, 0, 480, 480);
+    URL.revokeObjectURL(url);
+    var full = c1.toDataURL("image/jpeg", 0.9);
+    if (full.length > 5800000) full = c1.toDataURL("image/jpeg", 0.75);
+    cb({ full: full, thumb: c2.toDataURL("image/jpeg", 0.85), w: c1.width, h: c1.height });
+  };
+  im.onerror = function () { URL.revokeObjectURL(url); toast(t("photo_bad"), true); };
+  im.src = url;
+}
+function uploadPhoto(target, file, done) {
+  prepPhoto(file, function (p) {
+    toast(t("photo_uploading") + " (" + p.w + "×" + p.h + ")");
+    aiCall({ aiAction: "photoSet", target: target, thumb: p.thumb, full: p.full }, function (j) {
+      if (!j) return;
+      var all = cget("mk_photos", {}); all[target] = { src: j.data.src, at: new Date().toISOString() }; cset("mk_photos", all);
+      toast(t("photo_saved")); if (done) done(); render();
+    });
+  });
+}
+function deletePhoto(target, done) {
+  if (!confirm(t("photo_del") + "?")) return;
+  aiCall({ aiAction: "photoDel", target: target }, function (j) { if (!j) return; var all = cget("mk_photos", {}); delete all[target]; cset("mk_photos", all); toast(t("saved")); if (done) done(); render(); });
+}
+function viewFullPhoto(target) {
+  toast(t("photo_loading"));
+  aiCall({ aiAction: "photoFull", target: target }, function (j) { if (!j || !j.data.src) return; var w = window.open(); if (w) { w.document.write('<title>Foto</title><body style="margin:0;background:#111;display:grid;place-items:center;min-height:100vh"><img src="' + j.data.src + '" style="max-width:100%;max-height:100vh">'); } });
+}
+function heroBadge() {
+  var u = me(), p = photoOf(u); if (!p) return logoHtml("xl");
+  return '<span class="logo-anim xl photo" title="' + esc(u.name) + '"><span class="ring"></span><span class="ring r2"></span><span class="lbadge"><img src="' + esc(p) + '" data-fallback="' + esc(LOGO.full) + '" alt="' + esc(u.name) + '"></span></span>';
+}
 function initials() { var n = fullName().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n[1] ? n[1][0] : "")).toUpperCase() : "?"; }
 function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_morning" : h < 14 ? "g_noon" : h < 19 ? "g_evening" : "g_night"); }
 function today() { return todayISO(); }
@@ -113,7 +166,10 @@ function logoHtml(size) {
 }
 document.addEventListener("error", function (e) {
   var im = e.target;
-  if (!im || im.tagName !== "IMG" || !im.getAttribute("data-logo")) return;
+  if (!im || im.tagName !== "IMG") return;
+  if (im.getAttribute("data-avatar") != null) { var b = im.parentNode; b.classList.remove("has-photo"); b.textContent = im.getAttribute("data-avatar"); return; }
+  if (im.getAttribute("data-fallback") != null) { var fb = im.getAttribute("data-fallback"); im.removeAttribute("data-fallback"); im.closest(".logo-anim").classList.remove("photo"); im.setAttribute("data-logo", "1"); im.src = fb; return; }
+  if (!im.getAttribute("data-logo")) return;
   var sp = document.createElement("span"); sp.className = "fbwrap"; sp.innerHTML = LOGO_FALLBACK; im.replaceWith(sp);
 }, true);
 
@@ -182,7 +238,7 @@ function navHtml() {
 function renderChrome() {
   $("#sideNav").innerHTML = navHtml();
   $("#topTitle").textContent = t("ttl_" + view);
-  $("#userBtn").textContent = initials();
+  var pho = photoOf(me()); $("#userBtn").innerHTML = pho ? '<img src="' + esc(pho) + '" alt="" data-avatar="' + esc(initials()) + '">' : esc(initials()); $("#userBtn").classList.toggle("has-photo", !!pho);
   $("#userBtn").title = fullName(); $("#logoutBtn").textContent = t("logout"); $("#logoutBtn").title = t("logout");
   $("#langBM").className = LANG === "ms" ? "on" : ""; $("#langEN").className = LANG === "en" ? "on" : "";
   $("#sideLogoTxt").innerHTML = "<b>Marketing Flow</b><small>" + t("tagline") + "</small>";
@@ -244,39 +300,69 @@ function changePwModal(forced) {
       Promise.all([phA(u.id, d.c), phA(u.id, d.n)]).then(function (r) {
         if (r[0] !== expectedHash(u)) return toast(t("cur_pw_wrong"), true);
         var o = cget("mk_pw", {}); o[u.id] = { h: r[1], base: u.ph }; cset("mk_pw", o); SESSION_PW = d.n; closeModal(); toast(t("pw_changed"));
+        if (aiUrl()) fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ aiAction: "pwSet", id: u.id, pw: d.c, npw: d.n }) }).catch(function () {});
       });
     };
   });
 }
 function userModal() {
   var u = me(); if (!u) return;
-  openModal('<div class="head"><h2>' + esc(u.name) + '</h2></div><div class="kv"><b>' + t("staff_id") + "</b><div>" + esc(u.id) + "</div><b>" + t("role") + "</b><div>" + t("role_" + roleOf()) + "</div>" + (u.title ? "<b>" + t("job_title") + "</b><div>" + esc(u.title) + "</div>" : "") + (u.email ? "<b>" + t("f_emel") + "</b><div>" + esc(u.email) + "</div>" : "") + '</div><div class="small muted" style="margin:14px 0 6px">' + t("data_desc") + '</div><div class="row wrap"><button class="btn sm" id="uExp">⬇ ' + t("export_all") + '</button><label class="btn sm" for="uImp" style="cursor:pointer">⬆ ' + t("import_all") + '</label><input type="file" id="uImp" accept="application/json,.json" hidden></div><div style="margin-top:14px"><button class="btn sm" id="uPw">🔑 ' + t("change_pw") + '</button></div><div class="row" style="margin-top:16px"><button class="btn bad" data-logout>' + t("logout") + '</button><button class="btn" data-close>' + t("close") + "</button></div>", function (el) {
+  openModal('<div class="head user-head">' + (photoOf(u) ? '<img class="user-photo" src="' + esc(photoOf(u)) + '" alt="">' : "") + '<div><h2>' + esc(u.name) + '</h2>' + (aiUrl() ? '<div class="row wrap" style="margin-top:8px"><label class="btn sm primary" for="uPhotoIn" style="cursor:pointer">📷 ' + t(photoOf(u) ? "photo_change" : "photo_upload") + '</label><input type="file" id="uPhotoIn" accept="image/*" hidden>' + (photoOf(u) ? '<button class="btn sm" id="uPhotoView">🔍 ' + t("photo_view") + '</button><button class="btn sm bad" id="uPhotoDel">' + t("photo_del") + "</button>" : "") + "</div>" : "") + '</div></div><div class="kv"><b>' + t("staff_id") + "</b><div>" + esc(u.id) + "</div><b>" + t("role") + "</b><div>" + t("role_" + roleOf()) + "</div>" + (u.title ? "<b>" + t("job_title") + "</b><div>" + esc(u.title) + "</div>" : "") + (u.email ? "<b>" + t("f_emel") + "</b><div>" + esc(u.email) + "</div>" : "") + '</div><div class="small muted" style="margin:14px 0 6px">' + t("data_desc") + '</div><div class="row wrap"><button class="btn sm" id="uExp">⬇ ' + t("export_all") + '</button><label class="btn sm" for="uImp" style="cursor:pointer">⬆ ' + t("import_all") + '</label><input type="file" id="uImp" accept="application/json,.json" hidden></div><div style="margin-top:14px"><button class="btn sm" id="uPw">🔑 ' + t("change_pw") + '</button></div><div class="row" style="margin-top:16px"><button class="btn bad" data-logout>' + t("logout") + '</button><button class="btn" data-close>' + t("close") + "</button></div>", function (el) {
+    var pf = $("#uPhotoIn", el); if (pf) pf.onchange = function (e) { uploadPhoto(u.id, e.target.files[0], closeModal); };
+    var pd = $("#uPhotoDel", el); if (pd) pd.onclick = function () { deletePhoto(u.id, closeModal); };
+    var pv = $("#uPhotoView", el); if (pv) pv.onclick = function () { viewFullPhoto(u.id); };
     $("#uPw", el).onclick = changePwModal; $("#uExp", el).onclick = exportBackup; $("#uImp", el).onchange = function (e) { importBackup(e.target.files[0]); };
   });
 }
 function showLogin() {
   $("#app").hidden = true; var L = $("#login"); L.hidden = false; var STAFF = staffList();
-  L.innerHTML = '<div class="login-card"><div class="login-logo">' + logoHtml("xl") + '</div><h1>Marketing Flow · AI Agents</h1><div class="muted small" style="text-align:center;margin-bottom:6px">Corporate Marketing, Sponsorship &amp; School · University of Cyberjaya</div>' +
+  L.innerHTML = '<div class="login-card"><div class="login-logo">' + logoHtml("xl") + '</div><h1>Marketing Flow · AI Agents</h1><div class="login-sub"><span>Corporate Marketing, Sponsorship &amp; School</span><span>University of Cyberjaya</span></div>' +
     '<div class="langsw center" role="group"><button data-lang="ms" class="' + (LANG === "ms" ? "on" : "") + '">BM</button><button data-lang="en" class="' + (LANG === "en" ? "on" : "") + '">EN</button></div>' +
     '<form id="loginF"><label class="f"><span>' + t("login_pick") + '</span><input type="text" id="loginWho" list="staffList" placeholder="' + esc(t("login_ph")) + '" autocomplete="username" required autofocus></label>' +
     '<datalist id="staffList">' + STAFF.map(function (s) { return '<option value="' + esc(s.name) + '">' + esc(s.id) + "</option>"; }).join("") + "</datalist>" +
     '<label class="f"><span>' + t("password") + '</span><input type="password" id="loginPw" autocomplete="current-password" required></label>' +
-    '<button class="btn primary" type="submit" style="width:100%;min-height:46px">' + t("login") + '</button></form><div class="small muted" style="margin-top:12px;text-align:center">' + t("login_hint") + "</div></div>";
+    '<button class="btn primary" type="submit" style="width:100%;min-height:46px">' + t("login") + '</button></form></div>';
   $("#loginF").onsubmit = function (e) {
     e.preventDefault();
-    var f = cget("mk_fail", { n: 0, until: 0 }); if (Date.now() < f.until) return toast(t("login_locked", { s: Math.ceil((f.until - Date.now()) / 1000) }), true);
+    var f = cget("mk_fail", { n: 0, until: 0 }); if (Date.now() < f.until) return loginPopup(t("login_locked", { s: Math.ceil((f.until - Date.now()) / 1000) }));
     var q = $("#loginWho").value.trim().toLowerCase(), pw = $("#loginPw").value;
     var hit = STAFF.filter(function (s) { return s.name.toLowerCase() === q || s.id.toLowerCase() === q; })[0];
     var btn = $("#loginF button[type=submit]"), label = btn.textContent;
-    var fail = function () { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; btn.disabled = false; btn.textContent = label; toast(t("login_fail"), true); };
+    var fail = function () { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; btn.disabled = false; btn.textContent = label; loginPopup(t("login_fail")); };
     if (!hit || !hit.ph) return fail();
     btn.disabled = true; btn.textContent = t("checking");
     phA(hit.id, pw).then(function (hh) {
       if (hh !== expectedHash(hit)) return fail();
-      cset("mk_fail", { n: 0, until: 0 }); SESSION_PW = pw; localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home");
+      cset("mk_fail", { n: 0, until: 0 }); SESSION_PW = pw; localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home"); loadPhotos();
       if (pw === DEFAULT_PW) setTimeout(function () { changePwModal(true); }, 400);
     }).catch(fail);
   };
+}
+// Popup amaran log masuk (ganti toast): butang OK, kemudian fokus semula ke kata laluan.
+function loginPopup(msg) {
+  openModal('<div class="alert-pop"><div class="alert-ic">!</div><h2>' + t("login_fail_title") + '</h2><p>' + esc(msg) + '</p><button class="btn primary" id="popOk">OK</button></div>', function (el) {
+    var ok = $("#popOk", el); ok.focus();
+    ok.onclick = function () { closeModal(); var p = $("#loginPw"); if (p) p.focus(); };
+  });
+}
+// Minta kata laluan sekali setiap sesi (untuk proksi AI); cb(pw).
+function withPw(cb) {
+  if (SESSION_PW) return cb(SESSION_PW);
+  openModal('<div class="head"><h2>🔑 ' + t("password") + '</h2></div><label class="f"><span>' + t("ai_need_pw") + '</span><input type="password" id="wpPw" autocomplete="current-password"></label><div class="small muted">' + t("ai_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="wpGo">OK</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
+    var i = $("#wpPw", el); i.focus();
+    var go = function () { var v = i.value; if (!v) return; closeModal(); cb(v); };
+    $("#wpGo", el).onclick = go; i.onkeydown = function (e) { if (e.key === "Enter") go(); };
+  });
+}
+// Panggil proksi AI (Apps Script) dengan id + kata laluan staf. Jawapan: {ok, data|text, error}.
+function aiCall(payload, cb, quiet) {
+  var u = me(); if (!u || !aiUrl()) return;
+  withPw(function (pw) {
+    fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ id: u.id, pw: pw }, payload)) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j.ok) { if (/kata laluan/i.test(j.error || "")) SESSION_PW = ""; if (!quiet) toast(j.error || t("ai_fail"), true); return cb(null, j.error); } SESSION_PW = pw; cb(j); })
+      .catch(function () { if (!quiet) toast(t("ai_fail"), true); cb(null, "network"); });
+  });
 }
 function aiRun(prompt, done) {
   var u = me(); if (!u) return;
@@ -312,7 +398,7 @@ function renderHome() {
   var step = function (key, label, done) { return '<li class="row between"><span>' + label + '</span><span class="' + (done ? "chip ok" : "muted") + '">' + (done ? "✓ " + fmtTime(done) : t("not_yet")) + "</span></li>"; };
   var todayPack = (R.content || {})[today()];
   $("#main").innerHTML =
-    '<section class="hero"><div class="hero-bg"></div><div class="hero-in">' + logoHtml("xl") +
+    '<section class="hero"><div class="hero-bg"></div><div class="hero-in">' + heroBadge() +
     '<div class="hero-txt"><div class="hello">' + greeting() + ',</div><h1 class="who">' + esc(name) + '</h1><div class="sub">' + esc(d) + " · Corporate Marketing, Sponsorship &amp; School</div>" +
     '<span class="chip glassc">' + t("role_" + roleOf()) + "</span>" + ((me() || {}).title ? ' <span class="small" style="opacity:.85">' + esc(me().title) + "</span>" : "") + "</div></div></section>" +
     '<div class="tiles">' +
@@ -513,9 +599,9 @@ function renderAgent() {
   $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">' + A.step + " · " + t("ai_agent") + "</div><h1>" + A.ic + " " + t("nav_" + agent) + '</h1><div class="muted small">' + t("agent_desc_" + agent) + "</div></div>" +
     (agent === "content" ? '<label class="f inline"><span>' + t("date") + '</span><input type="date" id="cDate" value="' + esc(cDate) + '"></label>' : "") + "</div>" +
     (!c.profile.business ? '<div class="panel warn small">' + t("profile_warn") + ' <a href="#settings" data-go="settings"><b>' + t("nav_settings") + "</b></a></div>" : "") +
-    '<div class="panel step-panel"><div class="stephead"><span class="n">1</span><h2>' + t("step_prompt") + '</h2></div><textarea id="prompt" rows="9" readonly>' + esc(prompt) + '</textarea><div class="small muted" style="margin:4px 0 8px">' + prompt.length.toLocaleString() + " " + t("chars") + "</div>" + aiLinks("agLinks") + "</div>" +
+    '<div class="split">' + '<div class="panel step-panel"><div class="stephead"><span class="n">1</span><h2>' + t("step_prompt") + '</h2></div><textarea id="prompt" rows="9" readonly>' + esc(prompt) + '</textarea><div class="small muted" style="margin:4px 0 8px">' + prompt.length.toLocaleString() + " " + t("chars") + "</div>" + aiLinks("agLinks") + "</div>" +
     '<div class="panel step-panel"><div class="stephead"><span class="n">2</span><h2>' + t("step_paste") + '</h2></div><textarea id="reply" rows="6" placeholder="{ ... }"></textarea><div class="row wrap" style="margin-top:8px"><button class="btn primary" id="saveReply">' + t("save_result") + "</button>" + (saved ? '<button class="btn bad" id="clearRes">' + t("clear_result") + "</button>" : "") + "</div></div>" +
-    '<div class="panel step-panel"><div class="stephead"><span class="n">3</span><h2>' + t("step_result") + "</h2>" + (saved ? '<span class="small muted">' + t("saved_at") + " " + fmtTime(saved.savedAt) + "</span>" : "") + "</div>" +
+    '</div>' + '<div class="panel step-panel"><div class="stephead"><span class="n">3</span><h2>' + t("step_result") + "</h2>" + (saved ? '<span class="small muted">' + t("saved_at") + " " + fmtTime(saved.savedAt) + "</span>" : "") + "</div>" +
     (saved ? '<div class="result">' + (saved.data ? resultHtml(saved.data) : '<div class="panel warn small">' + t("raw_only") + '</div><pre class="raw">' + esc(saved.raw) + "</pre>") + "</div>" : '<div class="empty small">' + t("no_result") + "</div>") + "</div>";
   bindAiLinks($("#main"), "agLinks", function () { return $("#prompt").value; });
   if (aiUrl() && canEdit()) {
@@ -600,7 +686,7 @@ function renderOwner() {
   };
   var pend = list.filter(function (a) { return a.status === "pending"; }), rest = list.filter(function (a) { return a.status !== "pending"; });
   $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">06 · ' + t("human") + "</div><h1>✅ " + t("nav_owner") + '</h1><div class="muted small">' + t("agent_desc_owner") + '</div></div><button class="btn sm" id="decAdd">+ ' + t("add") + "</button></div>" +
-    (pend.length ? pend.map(card).join("") : '<div class="empty">' + t("none_pending") + "</div>") + (rest.length ? '<h3 style="margin:18px 2px 8px">' + t("history") + "</h3>" + rest.map(card).join("") : "");
+    (pend.length ? '<div class="dec-grid">' + pend.map(card).join("") + "</div>" : '<div class="empty">' + t("none_pending") + "</div>") + (rest.length ? '<h3 style="margin:18px 2px 8px">' + t("history") + "</h3>" + '<div class="dec-grid">' + rest.map(card).join("") + "</div>" : "");
   $$("[data-decide]").forEach(function (b) {
     b.onclick = function () {
       var id = b.getAttribute("data-id"), st = b.getAttribute("data-decide"), all = cget("mk_dec", []);
@@ -624,14 +710,20 @@ function renderSettings() {
   $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_settings") + '</h1><div class="muted small">' + t("settings_desc") + "</div></div></div>" +
     (dirty ? '<div class="panel warn small">' + t("unpublished") + "</div>" : "") +
     '<div class="panel"><div class="head"><h2>' + t("staff_mgmt") + '</h2><button class="btn sm primary" id="stAdd">+ ' + t("add") + '</button></div><div class="small muted" style="margin-bottom:8px">' + t("staff_desc") + '</div><div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("staff_id") + "</th><th>" + t("f_nama") + "</th><th>" + t("job_title") + "</th><th>" + t("role") + '</th><th></th></tr></thead><tbody>' +
-    staff.map(function (s) { return "<tr><td>" + esc(s.id) + "</td><td>" + esc(s.name) + '</td><td style="white-space:normal;min-width:160px">' + esc(s.title || "") + '</td><td><select data-role="' + esc(s.id) + '">' + ["owner", "manager", "staff", "viewer"].map(function (r) { return '<option value="' + r + '" ' + (roleOfStaff(s) === r ? "selected" : "") + ">" + t("role_" + r) + "</option>"; }).join("") + '</select></td><td><button class="btn sm" data-pw="' + esc(s.id) + '" title="' + esc(t("reset_pw")) + '">🔑 ' + t("reset_pw") + '</button> <button class="btn sm ghost" data-rm="' + esc(s.id) + '" title="' + esc(t("delete")) + '">✕</button></td></tr>'; }).join("") + "</tbody></table></div>" +
+    staff.map(function (s) { var sp = photoOf(s); return "<tr><td>" + esc(s.id) + '</td><td><span class="row">' + (sp ? '<img class="mini-ph" src="' + esc(sp) + '" alt="">' : '<span class="mini-ph none">' + esc(s.name.split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase()) + "</span>") + esc(s.name) + '<label class="btn sm ghost" title="' + esc(t("photo_upload")) + '" style="cursor:pointer">📷<input type="file" accept="image/*" data-photo="' + esc(s.id) + '" hidden></label></span></td><td style="white-space:normal;min-width:160px">' + esc(s.title || "") + '</td><td><select data-role="' + esc(s.id) + '">' + ["owner", "manager", "staff", "viewer"].map(function (r) { return '<option value="' + r + '" ' + (roleOfStaff(s) === r ? "selected" : "") + ">" + t("role_" + r) + "</option>"; }).join("") + '</select></td><td><button class="btn sm" data-pw="' + esc(s.id) + '" title="' + esc(t("reset_pw")) + '">🔑 ' + t("reset_pw") + '</button> <button class="btn sm ghost" data-rm="' + esc(s.id) + '" title="' + esc(t("delete")) + '">✕</button></td></tr>'; }).join("") + "</tbody></table></div>" +
     '<div class="small muted" style="margin-top:8px">' + t("role_help") + "</div></div>" +
-    '<div class="panel"><h2>' + t("biz_profile") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("biz_profile_desc") + '</div><form id="pF"><div class="grid2">' + inp("brand", t("p_brand")) + inp("business", t("p_business")) + ta("products", t("p_products")) + ta("audience", t("p_audience")) + inp("location", t("p_location")) + inp("platforms", t("p_platforms")) + inp("tone", t("p_tone")) + inp("usp", t("p_usp")) +
+    '<div class="set-grid">' + '<div class="panel"><h2>' + t("biz_profile") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("biz_profile_desc") + '</div><form id="pF"><div class="grid2">' + inp("brand", t("p_brand")) + inp("business", t("p_business")) + ta("products", t("p_products")) + ta("audience", t("p_audience")) + inp("location", t("p_location")) + inp("platforms", t("p_platforms")) + inp("tone", t("p_tone")) + inp("usp", t("p_usp")) +
     '<label class="f"><span>' + t("p_language") + '</span><select name="language"><option value="ms" ' + (p.language === "ms" ? "selected" : "") + ">Bahasa Malaysia</option><option value=\"en\" " + (p.language === "en" ? "selected" : "") + ">English</option><option value=\"mix\" " + (p.language === "mix" ? "selected" : "") + ">BM + English</option></select></label>" +
     inp("monthlyAdsBudgetRM", t("p_budget"), "number", 'min="0"') + inp("bigBudgetRM", t("p_big"), "number", 'min="0"') + ta("notes", t("p_notes")) + '</div><div class="row" style="margin-top:8px"><button class="btn primary" type="submit">' + t("save") + "</button></div></form></div>" +
-    '<div class="panel"><h2>⚡ ' + t("ai_title") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("ai_desc") + '</div><label class="f"><span>' + t("ai_url") + '</span><input type="url" id="aiUrlIn" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(aiUrl()) + '"></label><div class="row wrap" style="margin-top:8px"><button class="btn primary" id="aiSave">' + t("save") + '</button><button class="btn" id="aiStaff">⧉ ' + t("ai_staffjson") + '</button></div></div>' +
+    '<div class="panel" id="aiPanel"><div class="head"><h2>⚡ ' + t("ai_title") + '</h2><span id="aiStat" class="chip">' + t("ai_unknown") + '</span></div>' +
+    '<div class="small muted" style="margin-bottom:10px">' + t("ai_desc2") + '</div>' +
+    '<div class="grid2"><label class="f"><span>' + t("ai_key") + '</span><input type="password" id="aiKeyIn" placeholder="sk-ant-..." autocomplete="off"></label>' +
+    '<label class="f"><span>' + t("ai_model") + '</span><select id="aiModelIn"><option value="claude-sonnet-5-5">' + t("ai_m_fast") + '</option><option value="claude-opus-5-5">' + t("ai_m_best") + '</option></select></label></div>' +
+    '<div class="row wrap"><button class="btn primary" id="aiKeySave">' + t("save") + '</button><button class="btn" id="aiTest">' + t("ai_test") + '</button><button class="btn" id="aiCheck">' + t("ai_check") + '</button><button class="btn bad" id="aiKeyClear">' + t("ai_key_clear") + '</button></div>' +
+    '<details class="howkey" open><summary>' + t("ai_howkey") + '</summary><ol class="how">' + [1, 2, 3, 4, 5].map(function (i) { return "<li>" + t("ai_k" + i) + "</li>"; }).join("") + '</ol></details>' +
+    '<details class="howkey"><summary>' + t("ai_adv") + '</summary><label class="f" style="margin-top:8px"><span>' + t("ai_url") + '</span><input type="url" id="aiUrlIn" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(aiUrl()) + '"></label><button class="btn sm" id="aiSave">' + t("save") + '</button></details></div>' +
     '<div class="panel"><h2>' + t("publish") + '</h2><div class="small muted" style="margin-bottom:10px">' + t("publish_desc") + '</div><div class="row wrap"><button class="btn primary" id="exCfg">⬇ ' + t("export_cfg") + '</button><button class="btn" id="dropCfg">↺ ' + t("drop_local") + '</button><button class="btn bad" id="resetAll">' + t("reset_all") + "</button></div></div>" +
-    '<div class="panel"><h2>' + t("about") + '</h2><ul class="bul small"><li>' + t("about_1") + "</li><li>" + t("about_2") + "</li><li>" + t("about_3") + "</li></ul></div>";
+    '<div class="panel"><h2>' + t("about") + '</h2><ul class="bul small"><li>' + t("about_1") + "</li><li>" + t("about_2") + "</li><li>" + t("about_3") + "</li></ul></div></div>";
   $("#pF").onsubmit = function (e) {
     e.preventDefault(); var o = {}; new FormData(e.target).forEach(function (v, k) { o[k] = v; });
     o.platforms = String(o.platforms || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
@@ -646,6 +738,7 @@ function renderSettings() {
     };
   });
   $$("[data-pw]").forEach(function (b) { b.onclick = function () { pwModal(b.getAttribute("data-pw")); }; });
+  $$("[data-photo]").forEach(function (f) { f.onchange = function (e) { uploadPhoto(f.getAttribute("data-photo"), e.target.files[0]); }; });
   $$("[data-rm]").forEach(function (b) {
     b.onclick = function () {
       var id = b.getAttribute("data-rm"); if (id === (me() || {}).id) return toast(t("cant_remove_self"), true); if (!confirm(t("confirm_del"))) return;
@@ -654,13 +747,33 @@ function renderSettings() {
   });
   $("#stAdd").onclick = staffForm;
   $("#aiSave").onclick = function () { var c = cfgGet(); c.aiUrl = $("#aiUrlIn").value.trim(); cset("mk_cfg", c); toast(t("saved")); render(); };
-  $("#aiStaff").onclick = function () { copy(JSON.stringify(staffList().map(function (s) { return { id: s.id, role: roleOfStaff(s), ph: s.ph }; })), t("copied")); };
+  bindAiPanel();
   $("#exCfg").onclick = function () {
     var cfg = { profile: P(), staff: staffList(), aiUrl: aiUrl() };
     download("config.js", "// config.js - konfigurasi kongsi: profil perniagaan dan senarai staf (kata laluan disimpan sebagai cincangan, bukan teks biasa).\n// Owner boleh ubah melalui Tetapan, kemudian Eksport config.js dan ganti fail ini di GitHub.\nwindow.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n", "text/javascript");
   };
   $("#dropCfg").onclick = function () { if (!confirm(t("confirm_drop"))) return; localStorage.removeItem("mk_cfg"); if (!me()) logout(); else render(); };
   $("#resetAll").onclick = function () { if (!confirm(t("confirm_reset"))) return; Object.keys(localStorage).filter(function (k) { return /^mk_/.test(k) && k !== "mk_lang"; }).forEach(function (k) { localStorage.removeItem(k); }); location.reload(); };
+}
+// Status kunci + simpan kunci/model melalui proksi (kunci disimpan dalam Script Properties, tidak pernah dalam laman).
+function bindAiPanel() {
+  var stat = $("#aiStat"); if (!stat) return;
+  var show = function (d) {
+    if (!d) return;
+    stat.className = "chip " + (d.hasKey ? "ok" : "warn");
+    stat.textContent = d.hasKey ? t("ai_key_on") + " · " + d.keyHint : t("ai_key_off");
+    if (d.model) $("#aiModelIn").value = d.model;
+  };
+  var check = function (quiet) { if (!aiUrl()) { stat.textContent = t("ai_no_url"); return; } aiCall({ aiAction: "status" }, function (j) { if (j) show(j.data); }, quiet); };
+  if (SESSION_PW) check(true);
+  $("#aiCheck").onclick = function () { check(false); };
+  $("#aiKeySave").onclick = function () {
+    var k = $("#aiKeyIn").value.trim();
+    if (k && !/^sk-ant-/.test(k)) return toast(t("ai_key_bad"), true);
+    aiCall({ aiAction: "setKey", key: k, model: $("#aiModelIn").value }, function (j) { if (!j) return; $("#aiKeyIn").value = ""; show(j.data); toast(t("ai_key_saved")); });
+  };
+  $("#aiKeyClear").onclick = function () { if (!confirm(t("ai_key_clear") + "?")) return; aiCall({ aiAction: "setKey", clear: true }, function (j) { if (j) { show(j.data); toast(t("saved")); } }); };
+  $("#aiTest").onclick = function () { var b = $("#aiTest"); b.disabled = true; toast(t("ai_testing")); aiCall({ aiAction: "testKey" }, function (j) { b.disabled = false; if (j) toast(t("ai_test_ok") + " (" + j.data.model + ")"); }); };
 }
 function roleOfStaff(s) { return /^(owner|manager|viewer)$/.test(s.role) ? s.role : "staff"; }
 function pwModal(id) {
@@ -694,6 +807,6 @@ function boot() {
   var kinds = ["sekolah", "sponsorship", "agensi"], D = window.SEED_DATA;
   if (!D) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>data.js</small></div>"; renderChrome(); return; }
   kinds.forEach(function (k) { SEED[k] = D[k] || []; });
-  if (me()) { $("#app").hidden = false; render(); } else showLogin();
+  if (me()) { $("#app").hidden = false; render(); loadPhotos(); } else showLogin();
 }
 boot();
