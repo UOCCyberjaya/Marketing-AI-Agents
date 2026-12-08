@@ -13,6 +13,18 @@ https://uoccyberjaya.github.io/Marketing-AI-Agents/
 - 4 segmen data: Sekolah (SMK / Swasta & Antarabangsa), Sponsorship, Agensi, Sekolah Terpilih. Cari, tapis, tambah, ubah, padam, eksport CSV.
 - AI Marketing: Research → Marketing manager → Content → Content creator → Ads → Kelulusan Owner.
 
+## Log masuk dan peranan
+
+Staf log masuk dengan nama (atau ID staf) dan kata laluan. Senarai staf dan profil perniagaan ada dalam `docs/config.js` (kata laluan disimpan sebagai cincangan).
+
+| Peranan | Boleh |
+|---------|-------|
+| Owner (Ahmad Kamil, UOC436) | Tetapan, urus staf/peranan/kata laluan, kelulusan |
+| Pengurus | Lulus keputusan di Kelulusan Owner |
+| Staf | Guna segmen dan ejen AI; tidak boleh buka Tetapan |
+
+Owner menukar peranan, kata laluan dan profil di **Tetapan**, kemudian tekan **Eksport config.js** dan ganti `docs/config.js` di GitHub. Selagi belum diganti, perubahan hanya berkesan pada peranti Owner. Laman statik tidak boleh melindungi data sepenuhnya; log masuk mengenal pasti staf (ucapan, PIC, kelulusan).
+
 ## Cara AI berfungsi (tanpa kuota akaun jabatan)
 
 Setiap ejen **menjana prompt**. Pengguna menyalinnya ke AI pilihan sendiri (Claude, ChatGPT, Gemini...) menggunakan akaun sendiri, kemudian menampal jawapan JSON semula. Hasil disimpan dalam pelayar dan dimasukkan ke prompt ejen seterusnya. "Cari dengan AI" di segmen menggunakan kaedah yang sama.
@@ -31,6 +43,7 @@ Setiap ejen **menjana prompt**. Pengguna menyalinnya ke AI pilihan sendiri (Clau
 | `prompts.js` | Penjana prompt 4 ejen dan prompt carian segmen |
 | `i18n.js` | Teks BM / English |
 | `data.js` | Data asal sekolah, sponsorship, agensi |
+| `config.js` | Senarai staf (peranan, kata laluan berhash) dan profil perniagaan |
 | `logo.js` | Logo rasmi UoC (penuh dan lambang C), dibenamkan dalam fail |
 
 ## Folder lama (boleh dipadam)
