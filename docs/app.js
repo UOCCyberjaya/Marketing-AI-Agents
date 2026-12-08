@@ -201,7 +201,7 @@ function renderHome() {
   var terp = (SEGD.terpilih || []).slice().sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); }).slice(0, 5);
   $("#main").innerHTML =
     '<div class="hero"><h1>' + greeting() + ", " + esc(first(S.user.name)) + '.</h1><div class="sub">' + esc(S.profile.brand || "Corporate Marketing, Sponsorship & School") + " · " + S.today + "</div></div>" +
-    (!S.hasKey && canManage() ? '<div class="panel warn small">Kunci API Anthropic belum dipasang, jadi ejen AI belum boleh dijalankan. <a href="#" data-go="settings"><b>Pasang di Tetapan</b></a>.</div>' : "") +
+    (!S.hasKey && canManage() ? '<div class="panel warn small">Kunci API Anthropic belum dipasang, jadi ejen AI belum boleh dijalankan. <a href="#" data-go="settings" data-sub="claude"><b>Pasang di Tetapan</b></a>.</div>' : "") +
     '<div class="tiles">' +
     '<button class="tile t1" data-go="sekolah" data-sub="smk"><span class="ic">🏫</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori === "SMK"; }) + '</span><span class="l">SMK KL &amp; Selangor</span></button>' +
     '<button class="tile t1" data-go="sekolah" data-sub="swasta"><span class="ic">🏫</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori !== "SMK"; }) + '</span><span class="l">Swasta &amp; Antarabangsa</span></button>' +
@@ -350,7 +350,7 @@ function segAiModal(kind) {
   var cfg = SEG[kind];
   var ph = { sekolah: "cth. sekolah antarabangsa di Shah Alam dan Klang", sponsorship: "cth. biasiswa untuk pelajar diploma IPTS 2027", agensi: "cth. yayasan negeri yang beri tajaan pelajar" }[kind];
   openModal('<div class="head"><div><h2>✨ Cari dengan AI · ' + esc(cfg.title) + '</h2><div class="muted small">Claude mencari di web dan mencadangkan rekod. Semak sebelum tambah.</div></div></div>' +
-    (!S.hasKey ? '<div class="panel warn small">Kunci API Anthropic belum dipasang. <a href="#" data-go="settings">Pasang di Tetapan</a>.</div>' : '<div class="row"><input type="text" id="aiQ" placeholder="' + esc(ph) + '" style="flex:1"><button class="btn primary" id="aiGo">Cari</button></div><div id="aiOut" style="margin-top:12px"></div>'), function (el) {
+    (!S.hasKey ? '<div class="panel warn small">Kunci API Anthropic belum dipasang. <a href="#" data-go="settings" data-sub="claude">Pasang di Tetapan</a>.</div>' : '<div class="row"><input type="text" id="aiQ" placeholder="' + esc(ph) + '" style="flex:1"><button class="btn primary" id="aiGo">Cari</button></div><div id="aiOut" style="margin-top:12px"></div>'), function (el) {
       var go_ = $("#aiGo", el); if (!go_) return;
       var run = function () {
         var q = $("#aiQ", el).value.trim(); if (!q) return;
@@ -408,7 +408,7 @@ function renderFlow() {
   var shots = todayPack ? todayPack.data.shot_list.length : 0;
   var filmed = todayPack ? Object.keys(todayPack.filmed || {}).filter(function (k) { return todayPack.filmed[k]; }).length : 0;
   var sc = S.schedule;
-  var warn = !S.hasKey ? '<div class="panel warn small">Kunci API Anthropic belum dipasang, jadi ejen AI belum boleh dijalankan. ' + (canManage() ? '<a href="#" data-go="settings"><b>Pasang di Tetapan</b></a>.' : "Minta Owner/PIC pasang di Tetapan.") + "</div>" :
+  var warn = !S.hasKey ? '<div class="panel warn small">Kunci API Anthropic belum dipasang, jadi ejen AI belum boleh dijalankan. ' + (canManage() ? '<a href="#" data-go="settings" data-sub="claude"><b>Pasang di Tetapan</b></a>.' : "Minta Owner/PIC pasang di Tetapan.") + "</div>" :
     !S.profile.brand ? '<div class="panel warn small">Isi <a href="#" data-go="settings"><b>profil perniagaan</b></a> dahulu supaya ejen tahu jenama, produk dan audiens.</div>' : "";
   var card = function (a, num, icon, title, pill, desc, status, actions, cad, cls) {
     return '<div class="step ' + (cls || "") + '" data-a="' + a + '"><span class="num">' + num + '</span><div class="av">' + icon + "</div><h3>" + title + "</h3>" + pill + "<p>" + desc + '</p><div class="st">' + status + '</div><div class="acts">' + actions + '</div><div class="cad">' + cad + "</div></div>";
