@@ -262,3 +262,22 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .tbl .btn.ghost { min-height: 28px; padding: 0 6px; }
 /* panel kunci API */
 .howkey { margin-top: 12px; font-size: 13px; } .howkey summary { cursor: pointer; font-weight: 600; color: var(--navy2); }
+
+/* v3.2: teks lebih jelas + gambar staf di kad sambutan (ganti logo UoC) */
+:root { --muted: #554a6e; --text: #1d1236; }
+.small { font-size: 13.5px; }
+.list.small { font-size: 14px; }
+.empty { color: #4f4468; font-size: 14px; }
+.panel h2 { font-size: 19px; }
+.rec .sub { font-size: 13.5px; color: #4f4468; }
+.f > span, .kv b { color: #4f4468; }
+.hero .sub { opacity: .95; font-size: 15px; } .hello { opacity: .95; }
+.hero-ph { position: relative; flex: none; width: 150px; height: 150px; margin: 4px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; animation: float 4.5s ease-in-out infinite; }
+.hero-ph .ring { position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(from 20deg, var(--gold), var(--teal), var(--blue), var(--gold)); }
+.hero-ph img, .hero-ph .ini { position: relative; width: 100%; height: 100%; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 8px 22px rgba(0, 0, 0, .28); }
+.hero-ph img { object-fit: cover; background: #fff; }
+.hero-ph .ini { display: grid; place-items: center; background: linear-gradient(135deg, #7448c2, #e5409b); color: #fff; font-size: 48px; font-weight: 800; letter-spacing: .02em; }
+.hero-ph .cam { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); white-space: nowrap; background: #fff; color: var(--navy2); font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); opacity: 1; transition: transform .15s; }
+.hero-ph.has .cam { opacity: 0; } .hero-ph.has:hover .cam, .hero-ph.has:focus-within .cam { opacity: 1; }
+.hero-ph:hover .cam { transform: translateX(-50%) scale(1.05); }
+@media (max-width: 600px) { .hero-ph { width: 116px; height: 116px; } .hero-ph .ini { font-size: 38px; } }

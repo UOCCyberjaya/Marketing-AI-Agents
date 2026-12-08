@@ -149,9 +149,12 @@ function viewFullPhoto(target) {
   toast(t("photo_loading"));
   aiCall({ aiAction: "photoFull", target: target }, function (j) { if (!j || !j.data.src) return; var w = window.open(); if (w) { w.document.write('<title>Foto</title><body style="margin:0;background:#111;display:grid;place-items:center;min-height:100vh"><img src="' + j.data.src + '" style="max-width:100%;max-height:100vh">'); } });
 }
+// Kad sambutan: gambar staf sendiri (bukan logo UoC; logo sudah ada di menu). Klik untuk muat naik / tukar.
 function heroBadge() {
-  var u = me(), p = photoOf(u); if (!p) return logoHtml("xl");
-  return '<span class="logo-anim xl photo" title="' + esc(u.name) + '"><span class="ring"></span><span class="ring r2"></span><span class="lbadge"><img src="' + esc(p) + '" data-fallback="' + esc(LOGO.full) + '" alt="' + esc(u.name) + '"></span></span>';
+  var u = me(), p = photoOf(u);
+  return '<label class="hero-ph' + (p ? " has" : "") + '" for="heroPhotoIn" title="' + esc(t(p ? "photo_change" : "photo_upload")) + '"><span class="ring"></span>' +
+    (p ? '<img src="' + esc(p) + '" alt="' + esc(u ? u.name : "") + '" data-hero="' + esc(initials()) + '">' : '<span class="ini">' + esc(initials()) + "</span>") +
+    '<span class="cam">📷 ' + t(p ? "photo_change" : "photo_upload") + '</span></label><input type="file" id="heroPhotoIn" accept="image/*" hidden>';
 }
 function initials() { var n = fullName().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n[1] ? n[1][0] : "")).toUpperCase() : "?"; }
 function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_morning" : h < 14 ? "g_noon" : h < 19 ? "g_evening" : "g_night"); }
@@ -168,7 +171,7 @@ document.addEventListener("error", function (e) {
   var im = e.target;
   if (!im || im.tagName !== "IMG") return;
   if (im.getAttribute("data-avatar") != null) { var b = im.parentNode; b.classList.remove("has-photo"); b.textContent = im.getAttribute("data-avatar"); return; }
-  if (im.getAttribute("data-fallback") != null) { var fb = im.getAttribute("data-fallback"); im.removeAttribute("data-fallback"); im.closest(".logo-anim").classList.remove("photo"); im.setAttribute("data-logo", "1"); im.src = fb; return; }
+  if (im.getAttribute("data-hero") != null) { var sp0 = document.createElement("span"); sp0.className = "ini"; sp0.textContent = im.getAttribute("data-hero"); im.parentNode.classList.remove("has"); im.replaceWith(sp0); return; }
   if (!im.getAttribute("data-logo")) return;
   var sp = document.createElement("span"); sp.className = "fbwrap"; sp.innerHTML = LOGO_FALLBACK; im.replaceWith(sp);
 }, true);
@@ -412,6 +415,7 @@ function renderHome() {
     step("research", "01 " + t("nav_research"), (R.research || {}).savedAt) + step("plan", "02 " + t("nav_plan"), (R.plan || {}).savedAt) + step("content", "03 " + t("nav_content"), (todayPack || {}).savedAt) +
     '<li class="row between"><span>04 ' + t("nav_creator") + '</span><span class="muted">' + creatorProgress(today()) + "</span></li>" + step("ads", "05 " + t("nav_ads"), (R.ads || {}).savedAt) +
     '<li class="row between"><span>06 ' + t("nav_owner") + '</span><span class="' + (pend ? "chip warn" : "muted") + '">' + (pend ? t("pending_n", { n: pend }) : t("none_pending")) + "</span></li></ul></div></div>";
+  var hp = $("#heroPhotoIn"); if (hp) hp.onchange = function (ev) { var u = me(); if (u && ev.target.files[0]) uploadPhoto(u.id, ev.target.files[0]); };
 }
 function stLabel(s) { return hasT("st_" + s) ? t("st_" + s) : s; }
 function creatorProgress(date) {
