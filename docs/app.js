@@ -81,9 +81,11 @@ function staffList() { var c = cfgGet(); return c.staff || (window.APP_CONFIG ||
 function saveStaff(list) { var c = cfgGet(); c.staff = list; cset("mk_cfg", c); }
 function me() { var id = localStorage.getItem("mk_user"); return staffList().filter(function (s) { return s.id === id; })[0] || null; }
 function fullName() { var u = me(); return u ? u.name : ""; }
-function roleOf() { var u = me(); return u ? (u.role === "owner" || u.role === "manager" ? u.role : "staff") : ""; }
+function roleOf() { var u = me(); return u ? (/^(owner|manager|viewer)$/.test(u.role) ? u.role : "staff") : ""; }
+function canEdit() { return roleOf() !== "viewer"; }
 function isOwner() { return roleOf() === "owner"; }
 function canApprove() { return roleOf() === "owner" || roleOf() === "manager"; }
+function expectedHash(s) { var o = cget("mk_pw", {})[s.id]; return o && o.base === s.ph ? o.h : s.ph; }
 function genPw() { var al = "abcdefghjkmnpqrstuvwxyz23456789", o = "", r = new Uint32Array(8); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < 8; i++) o += al[r[i] % al.length]; return o; }
 function initials() { var n = fullName().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n[1] ? n[1][0] : "")).toUpperCase() : "?"; }
 function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_morning" : h < 14 ? "g_noon" : h < 19 ? "g_evening" : "g_night"); }
@@ -154,8 +156,8 @@ function pendingCount() { return cget("mk_dec", []).filter(function (a) { return
 function navHtml() {
   var out = "", pend = pendingCount();
   NAV.forEach(function (n) {
-    if (n.group) { if (n.group === "g_sys" && !isOwner()) return; out += '<div class="grp"><span>' + t(n.group) + "</span></div>"; return; }
-    if (n.owner && !isOwner()) return;
+    if (n.group) { if ((n.group === "g_sys" && !isOwner()) || (n.group === "g_ai" && !canEdit())) return; out += '<div class="grp"><span>' + t(n.group) + "</span></div>"; return; }
+    if ((n.owner && !isOwner()) || (n.id === "flow" && !canEdit())) return;
     var active = view === n.id || (n.sub && n.sub.indexOf(view) >= 0);
     var item = function (id, ic, cls) { return '<button class="nav-i ' + (cls || "") + ((view === id) ? " on" : "") + '" data-go="' + id + '" title="' + esc(t("nav_" + id)) + '"><span class="ic">' + ic + '</span><span class="lb">' + t("nav_" + id) + (id === "owner" && pend ? '<b class="count">' + pend + "</b>" : "") + "</span></button>"; };
     if (n.sub) {
@@ -199,7 +201,7 @@ document.addEventListener("click", function (e) {
   if (T.closest("[data-close]") || T.classList.contains("modal-bg")) closeModal();
   var c = T.closest("[data-copy]"); if (c) copy(c.getAttribute("data-copy"));
   var g = T.closest("[data-go]"); if (g) { e.preventDefault(); closeModal(); go(g.getAttribute("data-go"), g.getAttribute("data-sub")); }
-  var pk = T.closest("[data-pick]"); if (pk) pickTerpilih(pk.getAttribute("data-pick"));
+  var pk = T.closest("[data-pick]"); if (pk && canEdit()) pickTerpilih(pk.getAttribute("data-pick"));
   var lg = T.closest("[data-lang]"); if (lg) setLang(lg.getAttribute("data-lang"));
   if (T.closest("#menuBtn")) toggleMenu();
   if (T.closest("#menuClose")) closeMenu();
@@ -217,10 +219,22 @@ function importBackup(f) {
     catch (err) { toast(t("import_fail"), true); }
   }; rd.readAsText(f);
 }
+function changePwModal() {
+  var u = me(); if (!u) return;
+  openModal('<div class="head"><h2>🔑 ' + t("change_pw") + '</h2></div><form id="cpF"><label class="f"><span>' + t("cur_pw") + '</span><input type="password" name="c" autocomplete="current-password" required></label><label class="f"><span>' + t("new_password") + '</span><input type="password" name="n" autocomplete="new-password" required></label><label class="f"><span>' + t("confirm_pw") + '</span><input type="password" name="m" autocomplete="new-password" required></label><div class="small muted">' + t("change_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" type="submit">' + t("save") + '</button><button class="btn" type="button" data-close>' + t("cancel") + "</button></div></form>", function (el) {
+    $("#cpF", el).onsubmit = function (e) {
+      e.preventDefault(); var d = {}; new FormData(e.target).forEach(function (v, k) { d[k] = v; });
+      if (ph(u.id, d.c) !== expectedHash(u)) return toast(t("cur_pw_wrong"), true);
+      if (d.n.length < 6) return toast(t("pw_short"), true);
+      if (d.n !== d.m) return toast(t("pw_mismatch"), true);
+      var o = cget("mk_pw", {}); o[u.id] = { h: ph(u.id, d.n), base: u.ph }; cset("mk_pw", o); closeModal(); toast(t("pw_changed"));
+    };
+  });
+}
 function userModal() {
   var u = me(); if (!u) return;
-  openModal('<div class="head"><h2>' + esc(u.name) + '</h2></div><div class="kv"><b>' + t("staff_id") + "</b><div>" + esc(u.id) + "</div><b>" + t("role") + "</b><div>" + t("role_" + roleOf()) + "</div>" + (u.title ? "<b>" + t("job_title") + "</b><div>" + esc(u.title) + "</div>" : "") + (u.email ? "<b>" + t("f_emel") + "</b><div>" + esc(u.email) + "</div>" : "") + '</div><div class="small muted" style="margin:14px 0 6px">' + t("data_desc") + '</div><div class="row wrap"><button class="btn sm" id="uExp">⬇ ' + t("export_all") + '</button><label class="btn sm" for="uImp" style="cursor:pointer">⬆ ' + t("import_all") + '</label><input type="file" id="uImp" accept="application/json,.json" hidden></div><div class="row" style="margin-top:16px"><button class="btn bad" data-logout>' + t("logout") + '</button><button class="btn" data-close>' + t("close") + "</button></div>", function (el) {
-    $("#uExp", el).onclick = exportBackup; $("#uImp", el).onchange = function (e) { importBackup(e.target.files[0]); };
+  openModal('<div class="head"><h2>' + esc(u.name) + '</h2></div><div class="kv"><b>' + t("staff_id") + "</b><div>" + esc(u.id) + "</div><b>" + t("role") + "</b><div>" + t("role_" + roleOf()) + "</div>" + (u.title ? "<b>" + t("job_title") + "</b><div>" + esc(u.title) + "</div>" : "") + (u.email ? "<b>" + t("f_emel") + "</b><div>" + esc(u.email) + "</div>" : "") + '</div><div class="small muted" style="margin:14px 0 6px">' + t("data_desc") + '</div><div class="row wrap"><button class="btn sm" id="uExp">⬇ ' + t("export_all") + '</button><label class="btn sm" for="uImp" style="cursor:pointer">⬆ ' + t("import_all") + '</label><input type="file" id="uImp" accept="application/json,.json" hidden></div><div style="margin-top:14px"><button class="btn sm" id="uPw">🔑 ' + t("change_pw") + '</button></div><div class="row" style="margin-top:16px"><button class="btn bad" data-logout>' + t("logout") + '</button><button class="btn" data-close>' + t("close") + "</button></div>", function (el) {
+    $("#uPw", el).onclick = changePwModal; $("#uExp", el).onclick = exportBackup; $("#uImp", el).onchange = function (e) { importBackup(e.target.files[0]); };
   });
 }
 function showLogin() {
@@ -236,7 +250,7 @@ function showLogin() {
     var f = cget("mk_fail", { n: 0, until: 0 }); if (Date.now() < f.until) return toast(t("login_locked", { s: Math.ceil((f.until - Date.now()) / 1000) }), true);
     var q = $("#loginWho").value.trim().toLowerCase(), pw = $("#loginPw").value;
     var hit = STAFF.filter(function (s) { return s.name.toLowerCase() === q || s.id.toLowerCase() === q; })[0];
-    if (!hit || !hit.ph || ph(hit.id, pw) !== hit.ph) { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; return toast(t("login_fail"), true); }
+    if (!hit || !hit.ph || ph(hit.id, pw) !== expectedHash(hit)) { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; return toast(t("login_fail"), true); }
     cset("mk_fail", { n: 0, until: 0 }); localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home");
   };
 }
@@ -245,6 +259,7 @@ function logout() { closeModal(); localStorage.removeItem("mk_user"); document.b
 // ---------- render ----------
 function render() {
   if (view === "settings" && !isOwner()) view = "home";
+  if (!canEdit() && ["flow","research","plan","content","creator","ads","owner","terpilih_x"].indexOf(view) >= 0) view = "home";
   renderChrome();
   var fn = { home: renderHome, sekolah: renderSeg, sponsorship: renderSeg, agensi: renderSeg, terpilih: renderSeg, flow: renderFlow, research: renderAgent, plan: renderAgent, content: renderAgent, ads: renderAgent, creator: renderCreator, owner: renderOwner, settings: renderSettings }[view] || renderHome;
   fn();
@@ -323,7 +338,7 @@ function renderSeg() {
   var R = segRows(kind), rows = R.rows;
   var opts = function (k) { var seen = {}; R.base.forEach(function (r) { var v = String(r[k] || "").trim(); if (v) seen[v] = (seen[v] || 0) + 1; }); return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b); }).map(function (v) { return '<option value="' + esc(v) + '" ' + (ui.f[k] === v ? "selected" : "") + ">" + esc(v) + " (" + seen[v] + ")</option>"; }).join(""); };
   $("#main").innerHTML =
-    '<div class="head page-head"><div><h1>' + t("ttl_" + kind) + '</h1><div class="muted small">' + t("desc_" + kind) + '</div></div><div class="row wrap"><button class="btn sm primary" id="segAdd">+ ' + t("add") + '</button>' + (!cfg.noAi ? '<button class="btn sm" id="segAiBtn">✨ ' + t("ai_find") + "</button>" : "") + '<button class="btn sm" id="segCsv">⬇ CSV</button></div></div>' +
+    '<div class="head page-head"><div><h1>' + t("ttl_" + kind) + '</h1><div class="muted small">' + t("desc_" + kind) + '</div></div><div class="row wrap">' + (canEdit() ? '<button class="btn sm primary" id="segAdd">+ ' + t("add") + '</button>' : "") + (canEdit() && !cfg.noAi ? '<button class="btn sm" id="segAiBtn">✨ ' + t("ai_find") + "</button>" : "") + '<button class="btn sm" id="segCsv">⬇ CSV</button></div></div>' +
     (cfg.subs ? '<div class="subtabs">' + cfg.subs.map(function (s) { return '<button data-go="' + kind + '" data-sub="' + s.id + '" class="' + (s.id === sub ? "active" : "") + '">' + t("sub_" + s.id) + "</button>"; }).join("") + "</div>" : "") +
     '<div class="filters"><input type="search" id="segQ" placeholder="' + esc(t("search_ph")) + '" value="' + esc(ui.q) + '">' +
     R.fkeys.map(function (k) { return '<select data-f="' + k + '"><option value="">' + t("f_" + k) + ": " + t("all") + "</option>" + opts(k) + "</select>"; }).join("") +
@@ -336,7 +351,7 @@ function renderSeg() {
   $$("select[data-f]", main).forEach(function (sel) { sel.onchange = function () { ui.f[sel.getAttribute("data-f")] = sel.value; ui.limit = 60; renderSeg(); }; });
   var cl = $("#segClear"); if (cl) cl.onclick = function () { ui.q = ""; ui.f = {}; renderSeg(); };
   var more = $("#segMore"); if (more) more.onclick = function () { ui.limit += 100; renderSeg(); };
-  $("#segAdd").onclick = function () { segForm(kind, R.sc ? R.sc.def : {}); };
+  if ($("#segAdd")) $("#segAdd").onclick = function () { segForm(kind, R.sc ? R.sc.def : {}); };
   var ai = $("#segAiBtn"); if (ai) ai.onclick = function () { segAiModal(kind); };
   $("#segCsv").onclick = function () {
     var keys = cfg.fields.map(function (f) { return f.k; }); if (kind !== "terpilih") keys.push("sumber");
@@ -366,7 +381,8 @@ function segDetail(kind, id) {
   }).join("");
   if (r.sumber && /^https?:/.test(r.sumber)) kv += "<b>" + t("f_sumber") + '</b><div><a href="' + esc(r.sumber) + '" target="_blank" rel="noopener">' + esc(r.sumber.length > 60 ? r.sumber.slice(0, 60) + "…" : r.sumber) + "</a></div>";
   openModal('<div class="head"><div><h2>' + esc(cfg.ttl(r)) + '</h2><div class="muted small">' + esc(cfg.sbt(r)) + '</div></div></div><div class="kv">' + kv + "</div>" + (r.updatedAt ? '<div class="small muted" style="margin-top:12px">' + t("updated") + " " + fmtTime(r.updatedAt) + "</div>" : "") +
-    '<div class="row wrap" style="margin-top:14px"><button class="btn primary" id="dEdit">' + t("edit") + "</button>" + (cfg.extraBtn ? cfg.extraBtn(r) : "") + '<button class="btn bad" id="dDel">' + t("delete") + "</button></div>", function (el) {
+    (canEdit() ? '<div class="row wrap" style="margin-top:14px"><button class="btn primary" id="dEdit">' + t("edit") + "</button>" + (cfg.extraBtn ? cfg.extraBtn(r) : "") + '<button class="btn bad" id="dDel">' + t("delete") + "</button></div>" : ""), function (el) {
+      if (!$("#dEdit", el)) return;
       $("#dEdit", el).onclick = function () { segForm(kind, r); };
       $("#dDel", el).onclick = function () { if (!confirm(t("confirm_del"))) return; segDeleteRow(kind, id); closeModal(); toast(t("deleted")); render(); };
     });
@@ -566,7 +582,7 @@ function renderSettings() {
   $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_settings") + '</h1><div class="muted small">' + t("settings_desc") + "</div></div></div>" +
     (dirty ? '<div class="panel warn small">' + t("unpublished") + "</div>" : "") +
     '<div class="panel"><div class="head"><h2>' + t("staff_mgmt") + '</h2><button class="btn sm primary" id="stAdd">+ ' + t("add") + '</button></div><div class="small muted" style="margin-bottom:8px">' + t("staff_desc") + '</div><div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("staff_id") + "</th><th>" + t("f_nama") + "</th><th>" + t("job_title") + "</th><th>" + t("role") + '</th><th></th></tr></thead><tbody>' +
-    staff.map(function (s) { return "<tr><td>" + esc(s.id) + "</td><td>" + esc(s.name) + '</td><td style="white-space:normal;min-width:160px">' + esc(s.title || "") + '</td><td><select data-role="' + esc(s.id) + '">' + ["owner", "manager", "staff"].map(function (r) { return '<option value="' + r + '" ' + (roleOfStaff(s) === r ? "selected" : "") + ">" + t("role_" + r) + "</option>"; }).join("") + '</select></td><td><button class="btn sm" data-pw="' + esc(s.id) + '" title="' + esc(t("reset_pw")) + '">🔑 ' + t("reset_pw") + '</button> <button class="btn sm ghost" data-rm="' + esc(s.id) + '" title="' + esc(t("delete")) + '">✕</button></td></tr>'; }).join("") + "</tbody></table></div>" +
+    staff.map(function (s) { return "<tr><td>" + esc(s.id) + "</td><td>" + esc(s.name) + '</td><td style="white-space:normal;min-width:160px">' + esc(s.title || "") + '</td><td><select data-role="' + esc(s.id) + '">' + ["owner", "manager", "staff", "viewer"].map(function (r) { return '<option value="' + r + '" ' + (roleOfStaff(s) === r ? "selected" : "") + ">" + t("role_" + r) + "</option>"; }).join("") + '</select></td><td><button class="btn sm" data-pw="' + esc(s.id) + '" title="' + esc(t("reset_pw")) + '">🔑 ' + t("reset_pw") + '</button> <button class="btn sm ghost" data-rm="' + esc(s.id) + '" title="' + esc(t("delete")) + '">✕</button></td></tr>'; }).join("") + "</tbody></table></div>" +
     '<div class="small muted" style="margin-top:8px">' + t("role_help") + "</div></div>" +
     '<div class="panel"><h2>' + t("biz_profile") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("biz_profile_desc") + '</div><form id="pF"><div class="grid2">' + inp("brand", t("p_brand")) + inp("business", t("p_business")) + ta("products", t("p_products")) + ta("audience", t("p_audience")) + inp("location", t("p_location")) + inp("platforms", t("p_platforms")) + inp("tone", t("p_tone")) + inp("usp", t("p_usp")) +
     '<label class="f"><span>' + t("p_language") + '</span><select name="language"><option value="ms" ' + (p.language === "ms" ? "selected" : "") + ">Bahasa Malaysia</option><option value=\"en\" " + (p.language === "en" ? "selected" : "") + ">English</option><option value=\"mix\" " + (p.language === "mix" ? "selected" : "") + ">BM + English</option></select></label>" +
@@ -601,7 +617,7 @@ function renderSettings() {
   $("#dropCfg").onclick = function () { if (!confirm(t("confirm_drop"))) return; localStorage.removeItem("mk_cfg"); if (!me()) logout(); else render(); };
   $("#resetAll").onclick = function () { if (!confirm(t("confirm_reset"))) return; Object.keys(localStorage).filter(function (k) { return /^mk_/.test(k) && k !== "mk_lang"; }).forEach(function (k) { localStorage.removeItem(k); }); location.reload(); };
 }
-function roleOfStaff(s) { return s.role === "owner" || s.role === "manager" ? s.role : "staff"; }
+function roleOfStaff(s) { return /^(owner|manager|viewer)$/.test(s.role) ? s.role : "staff"; }
 function pwModal(id) {
   var pw = genPw(), s = staffList().filter(function (x) { return x.id === id; })[0]; if (!s) return;
   openModal('<div class="head"><h2>🔑 ' + t("reset_pw") + " · " + esc(s.name) + '</h2></div><label class="f"><span>' + t("new_password") + '</span><input type="text" id="newPw" value="' + esc(pw) + '"></label><div class="small muted">' + t("pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="pwSave">' + t("save") + '</button><button class="btn" id="pwCopy">' + t("copy") + '</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
@@ -614,7 +630,7 @@ function pwModal(id) {
   });
 }
 function staffForm() {
-  openModal('<div class="head"><h2>' + t("add") + " · " + t("staff_mgmt") + '</h2></div><form id="sF"><div class="grid2"><label class="f"><span>' + t("staff_id") + '</span><input name="id" required placeholder="UOC000"></label><label class="f"><span>' + t("f_nama") + '</span><input name="name" required></label><label class="f"><span>' + t("job_title") + '</span><input name="title"></label><label class="f"><span>' + t("f_emel") + '</span><input name="email"></label><label class="f"><span>' + t("role") + '</span><select name="role"><option value="staff">' + t("role_staff") + '</option><option value="manager">' + t("role_manager") + '</option><option value="owner">' + t("role_owner") + '</option></select></label><label class="f"><span>' + t("new_password") + '</span><input name="pw" value="' + esc(genPw()) + '" required></label></div><div class="small muted">' + t("pw_hint") + '</div><div class="row" style="margin-top:10px"><button class="btn primary" type="submit">' + t("save") + '</button><button class="btn" type="button" data-close>' + t("cancel") + "</button></div></form>", function (el) {
+  openModal('<div class="head"><h2>' + t("add") + " · " + t("staff_mgmt") + '</h2></div><form id="sF"><div class="grid2"><label class="f"><span>' + t("staff_id") + '</span><input name="id" required placeholder="UOC000"></label><label class="f"><span>' + t("f_nama") + '</span><input name="name" required></label><label class="f"><span>' + t("job_title") + '</span><input name="title"></label><label class="f"><span>' + t("f_emel") + '</span><input name="email"></label><label class="f"><span>' + t("role") + '</span><select name="role"><option value="staff">' + t("role_staff") + '</option><option value="viewer">' + t("role_viewer") + '</option><option value="manager">' + t("role_manager") + '</option><option value="owner">' + t("role_owner") + '</option></select></label><label class="f"><span>' + t("new_password") + '</span><input name="pw" value="' + esc(genPw()) + '" required></label></div><div class="small muted">' + t("pw_hint") + '</div><div class="row" style="margin-top:10px"><button class="btn primary" type="submit">' + t("save") + '</button><button class="btn" type="button" data-close>' + t("cancel") + "</button></div></form>", function (el) {
     $("#sF", el).onsubmit = function (e) {
       e.preventDefault(); var d = {}; new FormData(e.target).forEach(function (v, k) { d[k] = String(v).trim(); });
       var list = staffList().map(function (x) { return Object.assign({}, x); });

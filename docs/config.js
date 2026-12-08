@@ -23,10 +23,10 @@ window.APP_CONFIG = {
     {
       "id": "UOC310",
       "name": "Muhammad Amin Rossaidi Bin Rosmat",
-      "email": "",
+      "email": "mamin@cyberjaya.edu.my",
       "title": "Head, Student Recruitment Department",
-      "role": "staff",
-      "ph": "e793ff2baa36d61bdb12a9814d8112054848404613c6fc8b93417c64930c64e1"
+      "role": "viewer",
+      "ph": "9fcbb0d3cd8bf1913cc541f29181022928b36aef3dadedc84cf22a48df2496e7"
     },
     {
       "id": "UOC308",
@@ -34,7 +34,7 @@ window.APP_CONFIG = {
       "email": "msuzairy@cyberjaya.edu.my",
       "title": "Manager, Corporate and School Unit",
       "role": "staff",
-      "ph": "bcbc8449b15009fda056a9bb5a5e99dd3044410bca928f1c96e19f2a0d2999c6"
+      "ph": "11103364745abb16f19cb4ca6d9bbb9fee4ec6e794814f8d20554f282c755eb9"
     },
     {
       "id": "UOC316",
@@ -42,7 +42,7 @@ window.APP_CONFIG = {
       "email": "muzakkir@cyberjaya.edu.my",
       "title": "Assistant Manager",
       "role": "staff",
-      "ph": "77dfe192f80b83927c39a97b9aae58ec8982a7da79751d4014f17d3503fcd2bc"
+      "ph": "c98c8bff3f3b93a6eb1222afae78de042e4852f7ff80c1d9f95938fb73fd0ef5"
     },
     {
       "id": "UOC436",
@@ -50,7 +50,7 @@ window.APP_CONFIG = {
       "email": "ahmadkamil@cyberjaya.edu.my",
       "title": "Education Counselor",
       "role": "owner",
-      "ph": "f1ddb2a858ad31972dc2e84856188e9e3ba945caad403e739819c0eb8b23dcf2"
+      "ph": "468af08c298e3b99a43f56431c7fa0ba0ac8afbeda94feb4739e2835463a3a23"
     },
     {
       "id": "UOC547",
@@ -58,7 +58,7 @@ window.APP_CONFIG = {
       "email": "shairahwafa@cyberjaya.edu.my",
       "title": "Education Counselor",
       "role": "staff",
-      "ph": "6402f3563a56900658b995627dcc1f71565e2e41c59ce84f82928c8db0ce30da"
+      "ph": "9aeb64229d63d1c42a13d6acf59f043f4a5d51da66427abba4058bb89ba53b24"
     },
     {
       "id": "UOC753",
@@ -66,7 +66,7 @@ window.APP_CONFIG = {
       "email": "wafa.lizan@cyberjaya.edu.my",
       "title": "Education Counselor",
       "role": "staff",
-      "ph": "0dcd9cbab674885c23e63f1673d1a2c3e12dbe3567509882e0b2acb0416e6d40"
+      "ph": "65b50343a4640c0756445218316352f8980aca305b5bd247d7f978a315fb75da"
     },
     {
       "id": "UOC794",
@@ -74,7 +74,7 @@ window.APP_CONFIG = {
       "email": "danial.azeezul@cyberjaya.edu.my",
       "title": "Education Counselor",
       "role": "staff",
-      "ph": "36d63e986049dd6a3cf091c439e6dc8faf6f8e9d390213b800dd6c99b64bf413"
+      "ph": "b327732763afdccb3908b878651d9da1a926f3e3e382a833715f6ae901a4bc1b"
     }
   ]
 };
