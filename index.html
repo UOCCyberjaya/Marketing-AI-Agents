@@ -1,7 +1,41 @@
 <!DOCTYPE html>
-<html lang="ms"><head><meta charset="utf-8">
-<title>Marketing Flow · AI Agents</title>
-<meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="0; url=docs/">
-<script>location.replace("docs/" + location.search + location.hash);</script>
-</head><body><p>Membuka sistem… <a href="docs/">klik di sini</a> jika tidak berpindah.</p></body></html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1b3f">
+<title>Marketing Flow · AI Agents · University of Cyberjaya</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232f6bff'/%3E%3Cstop offset='1' stop-color='%2314b8a6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='30' fill='url(%23g)'/%3E%3Ctext x='32' y='39' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='20' fill='%23fff'%3EUoC%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" class="app" hidden>
+  <div class="scrim" id="scrim"></div>
+  <aside class="side" id="side">
+    <div class="side-head">
+      <span id="sideLogo" class="side-logo"></span>
+      <div id="sideLogoTxt" class="brandtxt"></div>
+      <button class="icon-btn" id="menuClose" aria-label="Tutup menu">«</button>
+    </div>
+    <nav id="sideNav" class="menu"></nav>
+    <div class="side-foot" id="sideFoot"></div>
+  </aside>
+  <header class="topbar">
+    <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+    <div id="topTitle" class="top-title"></div>
+    <div class="top-right">
+      <div class="langsw" role="group" aria-label="Bahasa / Language"><button id="langBM" data-lang="ms">BM</button><button id="langEN" data-lang="en">EN</button></div>
+      <button class="avatar" id="userBtn" aria-label="Nama"></button>
+    </div>
+  </header>
+  <main id="main" class="main"></main>
+</div>
+<div id="modal" class="modal" hidden><div class="modal-bg"></div><div class="modal-card" id="modalCard"></div></div>
+<div id="toast" class="toast" hidden></div>
+<noscript>Laman ini memerlukan JavaScript. / This site needs JavaScript.</noscript>
+<script src="i18n.js"></script>
+<script src="prompts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
