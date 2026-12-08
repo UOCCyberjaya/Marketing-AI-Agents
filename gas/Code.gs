@@ -146,27 +146,30 @@ function sheet_(name) {
   }
   return sh;
 }
-function rows_(name) { // -> [{col:value, _row}] (memo)
-  if (memo_.rows[name]) return memo_.rows[name];
+function rows_(name, tail) { // -> [{col:value, _row}] (memo). tail = baca N baris terakhir sahaja (Runs, Metrics)
+  var key = tail ? name + "#" + tail : name;
+  if (memo_.rows[key]) return memo_.rows[key];
   var sh = sheet_(name);
   var last = sh.getLastRow();
   var cols = SHEETS[name];
   var out = [];
   if (last >= 2) {
-    var vals = sh.getRange(2, 1, last - 1, cols.length).getValues();
+    var from = tail ? Math.max(2, last - tail + 1) : 2;
+    var vals = sh.getRange(from, 1, last - from + 1, cols.length).getValues();
     out = vals.map(function (r, i) {
-      var o = { _row: i + 2 };
+      var o = { _row: from + i };
       cols.forEach(function (c, j) { o[c] = r[j]; });
       return o;
     });
   }
-  memo_.rows[name] = out;
+  memo_.rows[key] = out;
   return out;
 }
+function forget_(name) { Object.keys(memo_.rows).forEach(function (k) { if (k === name || k.indexOf(name + "#") === 0) delete memo_.rows[k]; }); }
 function appendRow_(name, obj) {
   var cols = SHEETS[name];
   sheet_(name).appendRow(cols.map(function (c) { return obj[c] === undefined || obj[c] === null ? "" : obj[c]; }));
-  delete memo_.rows[name];
+  forget_(name);
 }
 function updateRow_(name, rowNo, obj) {
   var cols = SHEETS[name];
@@ -174,16 +177,30 @@ function updateRow_(name, rowNo, obj) {
   var cur = sh.getRange(rowNo, 1, 1, cols.length).getValues()[0];
   cols.forEach(function (c, j) { if (obj[c] !== undefined) cur[j] = obj[c] === null ? "" : obj[c]; });
   sh.getRange(rowNo, 1, 1, cols.length).setValues([cur]);
-  delete memo_.rows[name];
+  forget_(name);
 }
 
 // KV JSON (Store): lajur A = key, B = updatedAt, C.. = json dipecah
+var STORE_FULL_READ_ROWS = 150; // sehingga saiz ini, baca seluruh Store dalam satu panggilan Sheets
 function storeKeys_() {
   if (memo_.storeKeys) return memo_.storeKeys;
   var sh = sheet_("Store");
   var last = sh.getLastRow();
   var idx = { rowOf: {}, last: last, width: Math.max(3, sh.getLastColumn()) };
-  if (last >= 2) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (r[0] !== "") idx.rowOf[r[0]] = i + 2; });
+  if (last >= 2) {
+    if (last - 1 <= STORE_FULL_READ_ROWS) {
+      sh.getRange(2, 1, last - 1, idx.width).getValues().forEach(function (r, i) {
+        if (r[0] === "") return;
+        idx.rowOf[r[0]] = i + 2;
+        var json = r.slice(2).join("");
+        var val;
+        if (json) { try { val = JSON.parse(json); } catch (e) { val = undefined; } }
+        if (!(r[0] in memo_.store)) memo_.store[r[0]] = val;
+      });
+    } else {
+      sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (r[0] !== "") idx.rowOf[r[0]] = i + 2; });
+    }
+  }
   memo_.storeKeys = idx;
   return idx;
 }
@@ -367,7 +384,7 @@ function setup() {
     sheet_("Staff").getRange(2, 6, rows.length, 1).setNumberFormat("@"); // lajur PIN = teks
     sheet_("Staff").getRange(2, 1, rows.length, 7).setValues(rows);
     seeded = rows.length;
-    delete memo_.rows.Staff;
+    forget_("Staff");
   }
   secret_();
   // trigger: tick setiap 30 minit (penjadual); buang trigger lama termasuk processQueue versi dahulu
@@ -379,6 +396,12 @@ function setup() {
 // ======================================================================
 // Keadaan untuk UI (satu panggilan = semua data yang skrin perlukan)
 // ======================================================================
+function webAppUrl_() {
+  var props = PropertiesService.getScriptProperties();
+  var u = props.getProperty("WEB_APP_URL");
+  if (!u) { u = ScriptApp.getService().getUrl() || ""; if (u) props.setProperty("WEB_APP_URL", u); }
+  return u;
+}
 function state_(user) {
   var settings = getSettings_();
   var today = today_();
@@ -393,7 +416,7 @@ function state_(user) {
   var key = getApiKey_();
   var out = {
     today: today, hasKey: !!key, model: settings.model, models: MODELS, user: user,
-    webAppUrl: ScriptApp.getService().getUrl(), siteUrl: SITE_URL,
+    webAppUrl: webAppUrl_(), siteUrl: SITE_URL,
     profile: getProfile_(),
     settings: merge_(settings, { hasKey: !!key, apiKey: key ? (key.slice(0, 7) + "..." + key.slice(-4)) : "" }),
     research: readJSON_("research", null), plan: readJSON_("plan", null), content: content, contentDates: idx,
@@ -445,7 +468,7 @@ function approvalsContext_() {
   return ap.map(function (a) { return "- [" + a.status.toUpperCase() + "] " + a.title + " (RM" + a.amount_rm + ")" + (a.note ? " - nota Owner: " + a.note : ""); }).join("\n");
 }
 function metricsList_() {
-  return rows_("Metrics").map(function (r) {
+  return rows_("Metrics", 400).map(function (r) {
     return { id: String(r.id), date: String(r.date), platform: String(r.platform), label: String(r.label), views: Number(r.views) || 0, likes: Number(r.likes) || 0, comments: Number(r.comments) || 0, shares: Number(r.shares) || 0, spend_rm: Number(r.spend_rm) || 0, leads: Number(r.leads) || 0, by: String(r.by || "") };
   }).reverse();
 }
@@ -456,7 +479,7 @@ function metricAdd_(b, user) {
 }
 function metricDelete_(id) {
   var rows = rows_("Metrics");
-  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_("Metrics").deleteRow(rows[i]._row); delete memo_.rows.Metrics; break; }
+  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_("Metrics").deleteRow(rows[i]._row); forget_("Metrics"); break; }
   return { ok: true };
 }
 function recentMetrics_(days) {
@@ -480,7 +503,7 @@ function saveShots_(p, user) { // {date, filmed:{S1:true}, creatorNotes}
 var AGENTS = { research: { step: "01", name: "Research" }, manager: { step: "02", name: "Marketing manager" }, content: { step: "03", name: "Content" }, ads: { step: "05", name: "Ads" } };
 
 function runsList_(limit) {
-  var rows = rows_("Runs").slice().reverse();
+  var rows = rows_("Runs", 60).slice().reverse();
   return rows.slice(0, limit || 30).map(function (r) {
     return { id: String(r.id), agent: String(r.agent), step: String(r.step), name: String(r.name), trigger: String(r.trigger), status: String(r.status), startedAt: String(r.startedAt), finishedAt: r.finishedAt ? String(r.finishedAt) : null, error: r.error ? String(r.error) : null, summary: String(r.summary || ""), tokens: Number(r.tokens) || 0, model: String(r.model || ""), by: String(r.by || "") };
   });
@@ -490,16 +513,16 @@ function startRun_(agent, opts, trigger, by) {
   if (!hasKey_()) throw new Error("Kunci API Anthropic belum dipasang. Owner/PIC: Tetapan > Claude API.");
   if (!getProfile_().brand) throw new Error("Isi profil perniagaan dahulu (Tetapan > Profil).");
   opts = opts || {};
-  var rows = rows_("Runs");
+  var rows = rows_("Runs", 20);
   var stale = Date.now() - RUN_STALE_MS;
-  for (var i = rows.length - 1; i >= 0 && i >= rows.length - 20; i--) {
+  for (var i = rows.length - 1; i >= 0; i--) {
     var r = rows[i];
     if (String(r.agent) === agent && r.status === "running" && new Date(String(r.startedAt)).getTime() > stale) return { id: String(r.id), agent: agent, status: "running", already: true };
   }
   var id = newId_("run");
   appendRow_("Runs", { id: id, agent: agent, step: AGENTS[agent].step, name: AGENTS[agent].name, trigger: trigger, status: "running", startedAt: new Date().toISOString(), finishedAt: "", error: "", summary: "", tokens: "", model: modelId_(), by: by || "", opts: JSON.stringify(opts) });
   var rowNo = 0;
-  rows_("Runs").forEach(function (x) { if (String(x.id) === id) rowNo = x._row; });
+  rows_("Runs", 5).forEach(function (x) { if (String(x.id) === id) rowNo = x._row; });
   var upd = {}, item = null;
   try {
     if (agent === "research") item = runResearch_();
@@ -768,7 +791,7 @@ function segSave_(kind, row, user) { // row tanpa id = tambah; dengan id = kemas
 function segDelete_(kind, id) {
   var name = segSheet_(kind);
   var rows = rows_(name);
-  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_(name).deleteRow(rows[i]._row); delete memo_.rows[name]; return { ok: true }; }
+  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_(name).deleteRow(rows[i]._row); forget_(name); return { ok: true }; }
   throw new Error("Rekod tidak dijumpai");
 }
 // Import seed (SegmentSeed.gs). Tanpa force: hanya tambah rekod yang belum ada (padan nama+negeri). Dengan force: tambah semua.
@@ -792,7 +815,7 @@ function segImport_(kind, force) {
   if (out.length) {
     var sh = sheet_(name);
     sh.getRange(sh.getLastRow() + 1, 1, out.length, cols.length).setValues(out);
-    delete memo_.rows[name];
+    forget_(name);
   }
   return { ok: true, added: out.length, total: rows_(name).length };
 }
