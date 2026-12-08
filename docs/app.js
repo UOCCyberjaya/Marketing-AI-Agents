@@ -652,7 +652,6 @@ function renderSettings() {
       saveStaff(staffList().filter(function (x) { return x.id !== id; })); render();
     };
   });
-  scanDefaultPw(function () { if (view === "settings" && defaultPwUsers().length && !$("#defWarn")) { var m = $("#main .panel"); if (m) m.insertAdjacentHTML("beforebegin", '<div class="panel warn small" id="defWarn">' + t("default_pw_users", { n: defaultPwUsers().map(function (s) { return s.name.split(" ")[0]; }).join(", ") }) + "</div>"); } });
   $("#stAdd").onclick = staffForm;
   $("#aiSave").onclick = function () { var c = cfgGet(); c.aiUrl = $("#aiUrlIn").value.trim(); cset("mk_cfg", c); toast(t("saved")); render(); };
   $("#aiStaff").onclick = function () { copy(JSON.stringify(staffList().map(function (s) { return { id: s.id, role: roleOfStaff(s), ph: s.ph }; })), t("copied")); };
