@@ -57,3 +57,15 @@ cd docs
 python -m http.server 8000
 ```
 Buka http://localhost:8000. Laman juga boleh dibuka terus dari fail `index.html`.
+
+## Sambungan AI automatik (pilihan)
+
+Secara lalai laman menjana prompt yang anda tampal sendiri ke AI. Untuk butang **⚡ Jana dengan AI**, pasang `ai-proxy/Code.gs` sebagai projek Apps Script berasingan:
+
+1. script.google.com, projek baharu, tampal `ai-proxy/Code.gs`.
+2. Project Settings > Script Properties: `ANTHROPIC_API_KEY` (kunci baharu), `STAFF_JSON` (salin dari Tetapan > Salin STAFF_JSON untuk AI). Pilihan: `DAILY_LIMIT` (lalai 30 sehari setiap staf).
+3. Jalankan fungsi `testKey` sekali dan beri kebenaran, kemudian Deploy > New deployment > Web app (Execute as: Me, Access: Anyone).
+4. Salin URL `/exec`, tampal di Tetapan > Sambungan AI automatik, kemudian Eksport config.js dan ganti di GitHub.
+5. Selepas menukar kata laluan atau peranan staf, salin STAFF_JSON semula ke Script Properties.
+
+Kunci API kekal di Apps Script. Peranan Lihat sahaja tidak boleh menggunakan AI.
