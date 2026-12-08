@@ -58,17 +58,16 @@ function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_mornin
 function today() { return todayISO(); }
 
 // ---------- logo bergerak ----------
-var LOGO_SRCS = ["assets/uoc-logo.png", "https://cyberjaya.edu.my/wp-content/uploads/2022/10/University-of-Cyberjaya-Logo.png"];
-var LOGO_FALLBACK = '<svg viewBox="0 0 64 64" class="logo-fb" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#14b8a6"/></linearGradient></defs><circle cx="32" cy="32" r="29" fill="url(#lg)"/><path d="M14 38c4 10 14 14 22 11 8-3 12-11 10-20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/><text x="32" y="38" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="800" font-size="19" fill="#fff">UoC</text></svg>';
+var LOGO = { full: "assets/uoc-logo.png", mark: "assets/uoc-mark.png" };
+var LOGO_FALLBACK = '<svg viewBox="0 0 64 64" class="logo-fb" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e3c96"/><stop offset="1" stop-color="#e0409a"/></linearGradient></defs><circle cx="32" cy="32" r="29" fill="url(#lg)"/><text x="32" y="38" text-anchor="middle" font-family="system-ui,Segoe UI,sans-serif" font-weight="800" font-size="19" fill="#fff">UoC</text></svg>';
 function logoHtml(size) {
-  return '<span class="logo-anim ' + (size || "") + '" title="University of Cyberjaya"><span class="ring"></span><span class="ring r2"></span><span class="lbadge"><img src="' + LOGO_SRCS[0] + '" data-i="0" alt="University of Cyberjaya" referrerpolicy="no-referrer"><span class="shine"></span></span></span>';
+  var src = size === "sm" ? LOGO.mark : LOGO.full;
+  return '<span class="logo-anim ' + (size || "") + '" title="University of Cyberjaya"><span class="ring"></span><span class="ring r2"></span><span class="lbadge"><img src="' + src + '" data-logo="1" alt="University of Cyberjaya"><span class="shine"></span></span></span>';
 }
 document.addEventListener("error", function (e) {
   var im = e.target;
-  if (!im || im.tagName !== "IMG" || im.getAttribute("data-i") == null) return;
-  var i = Number(im.getAttribute("data-i")) + 1;
-  if (i < LOGO_SRCS.length) { im.setAttribute("data-i", i); im.src = LOGO_SRCS[i]; }
-  else { var sp = document.createElement("span"); sp.className = "fbwrap"; sp.innerHTML = LOGO_FALLBACK; im.replaceWith(sp); }
+  if (!im || im.tagName !== "IMG" || !im.getAttribute("data-logo")) return;
+  var sp = document.createElement("span"); sp.className = "fbwrap"; sp.innerHTML = LOGO_FALLBACK; im.replaceWith(sp);
 }, true);
 
 // ---------- modal ----------

@@ -31,7 +31,7 @@ Setiap ejen **menjana prompt**. Pengguna menyalinnya ke AI pilihan sendiri (Clau
 | `prompts.js` | Penjana prompt 4 ejen dan prompt carian segmen |
 | `i18n.js` | Teks BM / English |
 | `data/` | Data sekolah, sponsorship, agensi |
-| `assets/uoc-logo.png` | Letak logo rasmi di sini (lihat `assets/LETAK-LOGO.txt`) |
+| `assets/uoc-logo.png`, `assets/uoc-mark.png` | Logo rasmi UoC (penuh dan lambang C untuk menu) |
 
 ## Folder lama (boleh dipadam)
 
