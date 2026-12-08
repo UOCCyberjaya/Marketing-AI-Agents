@@ -19,8 +19,8 @@ Setiap ejen **menjana prompt**. Pengguna menyalinnya ke AI pilihan sendiri (Clau
 
 ## Data
 
-- Data asal: `docs/data/*.json` (dijana daripada `seed/segments/`; sumber dan had dicatat dalam `seed/segments/*-notes.md`).
-- Suntingan, profil, hasil ejen, metrik dan kelulusan disimpan dalam **localStorage** peranti pengguna. Gunakan **Tetapan → Eksport sandaran** untuk pindah atau kongsi data. Untuk menjadikan data asal kekal untuk semua orang, kemas kini `docs/data/*.json` melalui commit.
+- Data asal: `docs/data.js` (dijana daripada `seed/segments/`; sumber dan had dicatat dalam `seed/segments/*-notes.md`).
+- Suntingan, profil, hasil ejen, metrik dan kelulusan disimpan dalam **localStorage** peranti pengguna. Gunakan **Tetapan → Eksport sandaran** untuk pindah atau kongsi data. Untuk menjadikan data asal kekal untuk semua orang, kemas kini `docs/data.js` melalui commit.
 
 ## Struktur `docs/`
 
@@ -30,8 +30,8 @@ Setiap ejen **menjana prompt**. Pengguna menyalinnya ke AI pilihan sendiri (Clau
 | `app.js` | Logik laman (vanilla JS) |
 | `prompts.js` | Penjana prompt 4 ejen dan prompt carian segmen |
 | `i18n.js` | Teks BM / English |
-| `data/` | Data sekolah, sponsorship, agensi |
-| `assets/uoc-logo.png`, `assets/uoc-mark.png` | Logo rasmi UoC (penuh dan lambang C untuk menu) |
+| `data.js` | Data asal sekolah, sponsorship, agensi |
+| `logo.js` | Logo rasmi UoC (penuh dan lambang C), dibenamkan dalam fail |
 
 ## Folder lama (boleh dipadam)
 
@@ -43,4 +43,4 @@ Setiap ejen **menjana prompt**. Pengguna menyalinnya ke AI pilihan sendiri (Clau
 cd docs
 python -m http.server 8000
 ```
-Buka http://localhost:8000 (jangan buka `index.html` terus dari fail; data dimuat melalui `fetch`).
+Buka http://localhost:8000. Laman juga boleh dibuka terus dari fail `index.html`.
