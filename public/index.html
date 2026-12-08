@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f6f4">
+<title>Marketing Flow · AI Agents</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="title">The marketing flow.</div>
+    <div class="subtitle">With AI agents.</div>
+  </div>
+  <div class="top-right">
+    <span id="demoBadge" class="badge warn" hidden>MOD DEMO</span>
+    <span id="modelBadge" class="badge" hidden></span>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-view="flow" class="active">Flow</button>
+  <button data-view="research">01 Research</button>
+  <button data-view="plan">02 Manager</button>
+  <button data-view="content">03 Kandungan</button>
+  <button data-view="creator">04 Pencipta</button>
+  <button data-view="ads">05 Iklan</button>
+  <button data-view="owner">06 Owner <span id="ownerBadge" class="count" hidden></span></button>
+  <button data-view="settings">Tetapan</button>
+</nav>
+
+<main id="app">
+  <section id="view-flow" class="view active"></section>
+  <section id="view-research" class="view"></section>
+  <section id="view-plan" class="view"></section>
+  <section id="view-content" class="view"></section>
+  <section id="view-creator" class="view"></section>
+  <section id="view-ads" class="view"></section>
+  <section id="view-owner" class="view"></section>
+  <section id="view-settings" class="view"></section>
+</main>
+
+<footer class="foot">Humans do human work. <span class="muted">AI does the rest.</span></footer>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

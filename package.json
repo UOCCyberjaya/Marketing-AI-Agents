@@ -1,0 +1,13 @@
+{
+  "name": "marketing-ai-agents",
+  "version": "1.0.0",
+  "description": "The marketing flow with AI agents: Research -> Marketing manager -> Content -> Content creator (human) -> Ads -> Owner (human)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest"
+  }
+}

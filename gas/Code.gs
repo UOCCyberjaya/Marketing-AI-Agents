@@ -1,0 +1,815 @@
+// Code.gs - Marketing Flow · AI Agents (backend Google Apps Script)
+// Laman web (docs/ dalam repo, dihoskan di GitHub Pages) memanggil API ini melalui doPost JSON {action, payload, token}.
+// Salinan UI yang sama juga dilayan oleh doGet (Index.html) supaya pautan /exec lama masih berfungsi.
+// Flow: 01 Research (AI) -> 02 Marketing manager (AI) -> 03 Content (AI) -> 04 Content creator (manusia)
+//       -> 05 Ads (AI) -> 06 Owner (manusia, lulus perkara besar dari telefon)
+// Claude: UrlFetchApp ke https://api.anthropic.com/v1/messages (kunci dalam Script Properties ANTHROPIC_API_KEY).
+// Tiada mod demo: tanpa kunci API, ejen tidak boleh dijalankan dan UI menunjukkan arahan memasang kunci.
+// Larian ejen dijalankan SEGERA dalam permintaan yang sama (tiada baris gilir / trigger) supaya keputusan muncul terus.
+
+var APP_TITLE = "Marketing AI Agents";
+var SITE_URL = "https://uoccyberjaya.github.io/Marketing-AI-Agents/";
+var API_URL = "https://api.anthropic.com/v1/messages";
+var API_VERSION = "2026-10-21";
+var DAY_MS = ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"];
+var CHUNK = 45000; // had 50,000 aksara setiap sel
+var MODELS = { "claude-sonnet-5-5": "Laju (Sonnet 5.5)", "claude-opus-5-5": "Terbaik (Opus 5.5)" };
+var RUN_STALE_MS = 7 * 60000; // larian "running" lebih lama dari ini dianggap mati (had laksana Apps Script 6 minit)
+
+var DEFAULT_PROFILE = {
+  brand: "", business: "", products: "", audience: "", location: "Malaysia",
+  platforms: ["TikTok", "Instagram", "Facebook"], tone: "mesra, jujur, santai tapi profesional",
+  language: "ms", usp: "", monthlyAdsBudgetRM: 1500, notes: ""
+};
+var DEFAULT_SETTINGS = {
+  model: "claude-sonnet-5-5", bigBudgetRM: 500, autoRun: true,
+  schedule: { researchDay: 1, researchTime: "08:00", planTime: "08:30", contentTime: "07:00", adsEveryDays: 2, adsTime: "09:00" }
+};
+
+// Lajur setiap sheet (indeks 0 = lajur A). Ubah di sini jika struktur sheet berubah.
+var SHEETS = {
+  Store: ["key", "updatedAt", "json1"],                      // KV JSON; json dipecah ke json1, json2, ... jika > 45k aksara
+  Staff: ["staffId", "name", "email", "department", "role", "pin", "active"], // role: admin | owner | manager | creator
+  Approvals: ["id", "agent", "title", "detail", "amount_rm", "status", "createdAt", "decidedAt", "note", "decidedBy", "ref"],
+  Metrics: ["id", "date", "platform", "label", "views", "likes", "comments", "shares", "spend_rm", "leads", "createdAt", "by"],
+  Runs: ["id", "agent", "step", "name", "trigger", "status", "startedAt", "finishedAt", "error", "summary", "tokens", "model", "by", "opts"],
+  // 4 segmen pasukan Corporate Marketing, Sponsorship & School (lihat bahagian "Segmen" di bawah)
+  Sekolah: ["id", "kategori", "kod", "nama", "negeri", "daerah", "alamat", "poskod", "telefon", "emel", "laman", "jenis", "kurikulum", "nota", "updatedAt", "by"],       // kategori: SMK | Swasta | Antarabangsa
+  Sponsorship: ["id", "nama", "penaja", "jenis", "peringkat", "terbuka_untuk", "syarat", "nilai", "tempoh_permohonan", "ipts_layak", "link", "telefon", "emel", "nota", "updatedAt", "by"],
+  Agensi: ["id", "kategori", "nama", "negeri", "peranan", "alamat", "telefon", "emel", "laman", "pic", "nota", "updatedAt", "by"],
+  SekolahTerpilih: ["id", "sekolah", "kategori", "negeri", "daerah", "alamat", "telefon", "pic_sekolah", "pic_staf", "status", "program", "catatan", "updatedAt", "by"]  // diisi staf: sekolah angkat
+};
+var SEGMENTS = { sekolah: "Sekolah", sponsorship: "Sponsorship", agensi: "Agensi", terpilih: "SekolahTerpilih" };
+
+// ======================================================================
+// Web app: UI + API
+// ======================================================================
+function doGet(e) {
+  var out;
+  try {
+    var t = HtmlService.createTemplateFromFile("Index");
+    t.webAppUrl = ScriptApp.getService().getUrl();
+    out = t.evaluate();
+  } catch (err) { // tiada Index.html: tunjuk pautan ke laman web
+    out = HtmlService.createHtmlOutput('<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><base target="_top"><style>body{font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100vh;background:#f6f5f1;color:#1b1b1a}.b{text-align:center;padding:24px}a{display:inline-block;margin-top:14px;padding:12px 20px;border-radius:12px;background:#1b1b1a;color:#fff;text-decoration:none}</style></head><body><div class="b"><h2>Marketing Flow · AI Agents</h2><p>Sistem kini di laman web:</p><a href="' + SITE_URL + '">Buka laman web</a></div><script>try{window.top.location.href="' + SITE_URL + '"}catch(e){}</script></body></html>');
+  }
+  return out.setTitle(APP_TITLE)
+    .addMetaTag("viewport", "width=device-width, initial-scale=1, viewport-fit=cover")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
+
+// POST JSON {action, payload, token} -> JSON {ok, data | error}. Dipanggil oleh laman web (fetch, text/plain -> tiada preflight CORS).
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || "{}"); } catch (err) {}
+  var out;
+  try { out = { ok: true, data: api(body.action, body.payload || {}, body.token || "") }; }
+  catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Semua tindakan API. Juga dipanggil terus oleh google.script.run.api(action, payload, token) bila UI dibuka di /exec.
+function api(action, payload, token) {
+  payload = payload || {};
+  ensureSetup_();
+  // ---- tanpa log masuk ----
+  if (action === "staffNames") return staffNames_();
+  if (action === "login") return login_(payload.who, payload.pin);
+  if (action === "ping") return { ok: true, time: new Date().toISOString(), site: SITE_URL };
+  var user = verifyToken_(token);
+  if (!user) throw new Error("AUTH");
+  // ---- semua peranan ----
+  if (action === "state") return state_(user);
+  if (action === "content") return readJSON_("content/" + (payload.date || today_()), null);
+  if (action === "history") return (readJSON_(payload.kind + "-history", []) || []).map(function (h) { return { id: h.id, createdAt: h.createdAt, data: h.data }; });
+  if (action === "shots") return saveShots_(payload, user);
+  if (action === "metricAdd") return metricAdd_(payload, user);
+  if (action === "metricDelete") return metricDelete_(payload.id);
+  if (action === "run") {
+    if (payload.agent !== "content" && !can_(user, "run")) throw new Error("Hanya Owner/Pengurus boleh jalankan ejen ini");
+    return startRun_(payload.agent, { date: payload.date }, "manual", user.name);
+  }
+  // ---- segmen (semua staf boleh lihat & isi; padam/import/AI oleh Owner/Pengurus) ----
+  if (action === "segList") return segList_(payload.kind);
+  if (action === "segSave") return segSave_(payload.kind, payload.row || {}, user);
+  if (action === "segDelete") { if (!can_(user, "manage")) throw new Error("Hanya Owner/Pengurus boleh padam"); return segDelete_(payload.kind, payload.id); }
+  if (action === "segImport") { if (!can_(user, "manage")) throw new Error("Tiada kebenaran"); return segImport_(payload.kind, !!payload.force); }
+  if (action === "segAi") { if (!can_(user, "run")) throw new Error("Hanya Owner/Pengurus boleh guna carian AI"); return segAi_(payload.kind, payload.query); }
+  // ---- owner / admin ----
+  if (action === "approval") { if (!can_(user, "approve")) throw new Error("Hanya Owner boleh meluluskan"); return decide_(payload, user); }
+  // ---- admin / owner / manager ----
+  if (!can_(user, "manage")) throw new Error("Tiada kebenaran");
+  if (action === "profile") return saveProfile_(payload);
+  if (action === "settings") return saveSettings_(payload);
+  if (action === "staffList") return staffAll_();
+  if (action === "staffSave") return staffSave_(payload);
+  if (action === "staffAdd") return staffAdd_(payload);
+  if (action === "setup") return setup();
+  throw new Error("Tindakan tidak dikenali: " + action);
+}
+
+function can_(user, what) {
+  var r = user.role;
+  if (r === "admin") return true;
+  if (what === "approve") return r === "owner";
+  if (what === "manage") return r === "owner" || r === "manager";
+  if (what === "run") return r === "owner" || r === "manager";
+  return false;
+}
+
+// ======================================================================
+// Spreadsheet & Store (dengan memo per-permintaan supaya satu panggilan API membaca setiap sheet sekali sahaja)
+// ======================================================================
+var ss_ = null;
+var memo_ = { rows: {}, storeKeys: null, store: {} };
+function getSS_() {
+  if (ss_) return ss_;
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty("SS_ID");
+  if (id) { try { ss_ = SpreadsheetApp.openById(id); } catch (e) { ss_ = null; } }
+  if (!ss_) {
+    ss_ = SpreadsheetApp.create(APP_TITLE + " (data)");
+    props.setProperty("SS_ID", ss_.getId());
+  }
+  return ss_;
+}
+function sheet_(name) {
+  var ss = getSS_();
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.appendRow(SHEETS[name]);
+    sh.setFrozenRows(1);
+    var s1 = ss.getSheetByName("Sheet1");
+    if (s1 && ss.getSheets().length > 1) ss.deleteSheet(s1);
+  }
+  return sh;
+}
+function rows_(name) { // -> [{col:value, _row}] (memo)
+  if (memo_.rows[name]) return memo_.rows[name];
+  var sh = sheet_(name);
+  var last = sh.getLastRow();
+  var cols = SHEETS[name];
+  var out = [];
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, cols.length).getValues();
+    out = vals.map(function (r, i) {
+      var o = { _row: i + 2 };
+      cols.forEach(function (c, j) { o[c] = r[j]; });
+      return o;
+    });
+  }
+  memo_.rows[name] = out;
+  return out;
+}
+function appendRow_(name, obj) {
+  var cols = SHEETS[name];
+  sheet_(name).appendRow(cols.map(function (c) { return obj[c] === undefined || obj[c] === null ? "" : obj[c]; }));
+  delete memo_.rows[name];
+}
+function updateRow_(name, rowNo, obj) {
+  var cols = SHEETS[name];
+  var sh = sheet_(name);
+  var cur = sh.getRange(rowNo, 1, 1, cols.length).getValues()[0];
+  cols.forEach(function (c, j) { if (obj[c] !== undefined) cur[j] = obj[c] === null ? "" : obj[c]; });
+  sh.getRange(rowNo, 1, 1, cols.length).setValues([cur]);
+  delete memo_.rows[name];
+}
+
+// KV JSON (Store): lajur A = key, B = updatedAt, C.. = json dipecah
+function storeKeys_() {
+  if (memo_.storeKeys) return memo_.storeKeys;
+  var sh = sheet_("Store");
+  var last = sh.getLastRow();
+  var idx = { rowOf: {}, last: last, width: Math.max(3, sh.getLastColumn()) };
+  if (last >= 2) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (r[0] !== "") idx.rowOf[r[0]] = i + 2; });
+  memo_.storeKeys = idx;
+  return idx;
+}
+function readJSON_(key, fallback) {
+  if (key in memo_.store) return memo_.store[key] === undefined ? fallback : memo_.store[key];
+  var idx = storeKeys_();
+  var rowNo = idx.rowOf[key];
+  var val;
+  if (rowNo) {
+    var json = sheet_("Store").getRange(rowNo, 3, 1, idx.width - 2).getValues()[0].join("");
+    if (json) { try { val = JSON.parse(json); } catch (e) { val = undefined; } }
+  }
+  memo_.store[key] = val;
+  return val === undefined ? fallback : val;
+}
+function writeJSON_(key, value) {
+  var sh = sheet_("Store");
+  var idx = storeKeys_();
+  var json = JSON.stringify(value);
+  var chunks = [];
+  for (var p = 0; p < json.length; p += CHUNK) chunks.push(json.slice(p, p + CHUNK));
+  if (!chunks.length) chunks.push("");
+  var rowNo = idx.rowOf[key];
+  if (!rowNo) { rowNo = idx.last + 1; idx.last = rowNo; idx.rowOf[key] = rowNo; }
+  var width = Math.max(idx.width, chunks.length + 2);
+  var row = [key, new Date().toISOString()].concat(chunks);
+  while (row.length < width) row.push("");
+  sh.getRange(rowNo, 1, 1, row.length).setValues([row]);
+  idx.width = width;
+  memo_.store[key] = JSON.parse(json); // salinan bebas
+  return value;
+}
+function pushHistory_(key, item, max) {
+  var hist = readJSON_(key, []) || [];
+  hist.unshift(item);
+  while (hist.length > (max || 20)) hist.pop();
+  writeJSON_(key, hist);
+}
+
+function today_(d) { return Utilities.formatDate(d || new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); }
+function newId_(p) { return p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function merge_(a, b) { var o = {}; for (var k in a) o[k] = a[k]; for (var k2 in b) o[k2] = b[k2]; return o; }
+
+function getProfile_() { return merge_(DEFAULT_PROFILE, readJSON_("profile", {}) || {}); }
+function getSettings_() {
+  var s = readJSON_("settings", {}) || {};
+  var out = merge_(DEFAULT_SETTINGS, s);
+  out.schedule = merge_(DEFAULT_SETTINGS.schedule, s.schedule || {});
+  if (!MODELS[out.model]) out.model = DEFAULT_SETTINGS.model;
+  return out;
+}
+function getApiKey_() { return (PropertiesService.getScriptProperties().getProperty("ANTHROPIC_API_KEY") || "").trim(); }
+function hasKey_() { return !!getApiKey_(); }
+function modelId_() { return getSettings_().model; }
+
+function saveProfile_(body) {
+  var prof = merge_(getProfile_(), body);
+  if (typeof prof.platforms === "string") prof.platforms = prof.platforms.split(",").map(function (s) { return s.trim(); }).filter(String);
+  prof.monthlyAdsBudgetRM = Number(prof.monthlyAdsBudgetRM) || DEFAULT_PROFILE.monthlyAdsBudgetRM;
+  writeJSON_("profile", prof);
+  return { ok: true, profile: prof };
+}
+function saveSettings_(body) {
+  var cur = readJSON_("settings", {}) || {};
+  var next = merge_(cur, body);
+  next.schedule = merge_(cur.schedule || {}, body.schedule || {});
+  var props = PropertiesService.getScriptProperties();
+  if (body.apiKey) props.setProperty("ANTHROPIC_API_KEY", String(body.apiKey).trim());
+  if (body.clearKey) props.deleteProperty("ANTHROPIC_API_KEY");
+  delete next.apiKey; delete next.clearKey;
+  if (next.bigBudgetRM !== undefined) next.bigBudgetRM = Number(next.bigBudgetRM) || 500;
+  if (next.model !== undefined && !MODELS[next.model]) next.model = DEFAULT_SETTINGS.model;
+  writeJSON_("settings", next);
+  return { ok: true, hasKey: hasKey_() };
+}
+
+// ======================================================================
+// Staf & log masuk (token HMAC, tamat 30 hari)
+// ======================================================================
+function secret_() {
+  var props = PropertiesService.getScriptProperties();
+  var s = props.getProperty("SECRET");
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); props.setProperty("SECRET", s); }
+  return s;
+}
+function isActive_(v) { return String(v).toLowerCase() === "true" || v === true || v === 1 || v === "1"; }
+function staffAll_() {
+  return rows_("Staff").map(function (r) {
+    return { staffId: String(r.staffId), name: String(r.name), email: String(r.email), department: String(r.department), role: String(r.role || "creator"), active: isActive_(r.active), hasPin: String(r.pin) !== "", _row: r._row };
+  });
+}
+function staffNames_() {
+  return staffAll_().filter(function (s) { return s.active; }).map(function (s) { return { staffId: s.staffId, name: s.name, role: s.role }; });
+}
+function normPin_(v) { return String(v === null || v === undefined ? "" : v).replace(/^'/, "").trim(); }
+// PIN lalai = nombor dalam Staff ID (UOC436 -> 436). Sheets menyimpan nombor tanpa sifar depan,
+// jadi PIN bernombor dibanding secara numerik (436 == 0436).
+function pinMatch_(entered, expected) {
+  if (entered === expected) return true;
+  return /^[0-9]+$/.test(entered) && /^[0-9]+$/.test(expected) && Number(entered) === Number(expected);
+}
+function defaultPin_(staffId) { return String(staffId).replace(/\D/g, "") || "1234"; }
+function login_(who, pin) {
+  who = String(who || "").trim().toLowerCase();
+  pin = String(pin || "").trim();
+  if (!who || !pin) throw new Error("Pilih nama dan masukkan PIN");
+  var rows = rows_("Staff");
+  var hit = null;
+  rows.forEach(function (r) {
+    if (String(r.staffId).toLowerCase() === who || String(r.email).toLowerCase() === who || String(r.name).toLowerCase() === who) hit = r;
+  });
+  if (!hit) throw new Error("Staf tidak dijumpai");
+  if (!isActive_(hit.active)) throw new Error("Akaun tidak aktif. Minta Owner/admin aktifkan.");
+  var expected = normPin_(hit.pin) || defaultPin_(hit.staffId);
+  if (!pinMatch_(pin, expected)) throw new Error("PIN salah");
+  var user = { staffId: String(hit.staffId), name: String(hit.name), email: String(hit.email), role: String(hit.role || "creator") };
+  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ id: user.staffId, x: Date.now() + 30 * 86400000 }));
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, secret_()));
+  return { token: payload + "." + sig, user: user };
+}
+function verifyToken_(token) {
+  if (!token || token.indexOf(".") < 0) return null;
+  var parts = token.split(".");
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(parts[0], secret_()));
+  if (sig !== parts[1]) return null;
+  var data;
+  try { data = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString()); } catch (e) { return null; }
+  if (!data || data.x < Date.now()) return null;
+  var rows = rows_("Staff");
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].staffId) === data.id) {
+      if (!isActive_(rows[i].active)) return null;
+      return { staffId: String(rows[i].staffId), name: String(rows[i].name), email: String(rows[i].email), role: String(rows[i].role || "creator") };
+    }
+  }
+  return null;
+}
+function staffSave_(p) { // {staffId, role?, active?, pin?, email?}
+  var rows = rows_("Staff");
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].staffId) === String(p.staffId)) {
+      var upd = {};
+      if (p.role !== undefined) upd.role = p.role;
+      if (p.active !== undefined) upd.active = p.active ? "TRUE" : "FALSE";
+      if (p.pin !== undefined) { sheet_("Staff").getRange(rows[i]._row, 6).setNumberFormat("@"); upd.pin = String(p.pin).trim(); }
+      if (p.email !== undefined) upd.email = p.email;
+      updateRow_("Staff", rows[i]._row, upd);
+      return { ok: true };
+    }
+  }
+  throw new Error("Staf tidak dijumpai");
+}
+function staffAdd_(p) {
+  if (!p.staffId || !p.name) throw new Error("Staff ID dan nama diperlukan");
+  appendRow_("Staff", { staffId: p.staffId, name: p.name, email: p.email || "", department: p.department || "", role: p.role || "creator", pin: "", active: "TRUE" });
+  if (p.pin) staffSave_({ staffId: p.staffId, pin: p.pin });
+  return { ok: true };
+}
+
+// ======================================================================
+// Setup: sheet, seed staf, trigger penjadual. Berjalan sendiri pada capaian pertama (ensureSetup_),
+// dan boleh diulang dari Tetapan > "Pasang / semak penjadual".
+// ======================================================================
+function ensureSetup_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty("SETUP_DONE")) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  try {
+    if (props.getProperty("SETUP_DONE")) return;
+    setup();
+    props.setProperty("SETUP_DONE", new Date().toISOString());
+  } finally { lock.releaseLock(); }
+}
+function setup() {
+  var ss = getSS_();
+  Object.keys(SHEETS).forEach(function (n) { sheet_(n); });
+  var seeded = 0;
+  if (sheet_("Staff").getLastRow() < 2 && typeof STAFF_SEED !== "undefined") {
+    var rows = STAFF_SEED.map(function (r) { return [r[0], r[1], r[2], r[3], r[4], String(r[5] || ""), r[6] ? "TRUE" : "FALSE"]; });
+    sheet_("Staff").getRange(2, 6, rows.length, 1).setNumberFormat("@"); // lajur PIN = teks
+    sheet_("Staff").getRange(2, 1, rows.length, 7).setValues(rows);
+    seeded = rows.length;
+    delete memo_.rows.Staff;
+  }
+  secret_();
+  // trigger: tick setiap 30 minit (penjadual); buang trigger lama termasuk processQueue versi dahulu
+  ScriptApp.getProjectTriggers().forEach(function (t) { var f = t.getHandlerFunction(); if (f === "tick" || f === "processQueue") ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger("tick").timeBased().everyMinutes(30).create();
+  return { ok: true, spreadsheetUrl: ss.getUrl(), seeded: seeded, webAppUrl: ScriptApp.getService().getUrl(), siteUrl: SITE_URL, hasKey: hasKey_() };
+}
+
+// ======================================================================
+// Keadaan untuk UI (satu panggilan = semua data yang skrin perlukan)
+// ======================================================================
+function state_(user) {
+  var settings = getSettings_();
+  var today = today_();
+  var idx = readJSON_("content-index", []) || [];
+  var runs = runsList_(30);
+  var running = {};
+  var stale = Date.now() - RUN_STALE_MS;
+  ["research", "manager", "content", "ads"].forEach(function (a) {
+    running[a] = runs.some(function (r) { return r.agent === a && r.status === "running" && new Date(r.startedAt).getTime() > stale; });
+  });
+  var content = readJSON_("content/" + today, null) || (idx[0] ? readJSON_("content/" + idx[0], null) : null);
+  var key = getApiKey_();
+  var out = {
+    today: today, hasKey: !!key, model: settings.model, models: MODELS, user: user,
+    webAppUrl: ScriptApp.getService().getUrl(), siteUrl: SITE_URL,
+    profile: getProfile_(),
+    settings: merge_(settings, { hasKey: !!key, apiKey: key ? (key.slice(0, 7) + "..." + key.slice(-4)) : "" }),
+    research: readJSON_("research", null), plan: readJSON_("plan", null), content: content, contentDates: idx,
+    ads: readJSON_("ads", null),
+    approvals: approvalsList_(), metrics: metricsList_().slice(0, 30), runs: runs, running: running,
+    schedule: nextRuns_(settings)
+  };
+  if (can_(user, "manage")) out.staff = staffAll_();
+  return out;
+}
+
+// ======================================================================
+// Approvals, Metrics, Shots
+// ======================================================================
+function approvalsList_() {
+  return rows_("Approvals").map(function (r) {
+    return { id: String(r.id), agent: String(r.agent), title: String(r.title), detail: String(r.detail), amount_rm: Number(r.amount_rm) || 0, status: String(r.status), createdAt: String(r.createdAt), decidedAt: r.decidedAt ? String(r.decidedAt) : null, note: String(r.note || ""), decidedBy: String(r.decidedBy || "") };
+  }).reverse();
+}
+function queueApprovals_(fromAgent, decisions, ref) {
+  var settings = getSettings_();
+  var existing = rows_("Approvals");
+  var added = 0;
+  (decisions || []).forEach(function (d) {
+    var big = d.needs_owner || (Number(d.amount_rm) || 0) >= settings.bigBudgetRM;
+    if (!big) return;
+    var dup = existing.some(function (x) { return x.status === "pending" && x.agent === fromAgent && x.title === d.title; });
+    if (dup) return;
+    appendRow_("Approvals", { id: newId_("ap"), agent: fromAgent, title: d.title, detail: d.detail, amount_rm: Number(d.amount_rm) || 0, status: "pending", createdAt: new Date().toISOString(), decidedAt: "", note: "", decidedBy: "", ref: ref || "" });
+    existing.push({ status: "pending", agent: fromAgent, title: d.title }); // elak pendua dalam larian yang sama
+    added++;
+  });
+  return added;
+}
+function decide_(p, user) {
+  if (["approved", "rejected", "pending"].indexOf(p.status) < 0) throw new Error("status tidak sah");
+  var rows = rows_("Approvals");
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].id) === String(p.id)) {
+      updateRow_("Approvals", rows[i]._row, { status: p.status, note: p.note || rows[i].note || "", decidedAt: p.status === "pending" ? "" : new Date().toISOString(), decidedBy: p.status === "pending" ? "" : user.name });
+      return { ok: true };
+    }
+  }
+  throw new Error("tiada");
+}
+function approvalsContext_() {
+  var ap = approvalsList_().slice(0, 20);
+  if (!ap.length) return "Tiada keputusan Owner setakat ini.";
+  return ap.map(function (a) { return "- [" + a.status.toUpperCase() + "] " + a.title + " (RM" + a.amount_rm + ")" + (a.note ? " - nota Owner: " + a.note : ""); }).join("\n");
+}
+function metricsList_() {
+  return rows_("Metrics").map(function (r) {
+    return { id: String(r.id), date: String(r.date), platform: String(r.platform), label: String(r.label), views: Number(r.views) || 0, likes: Number(r.likes) || 0, comments: Number(r.comments) || 0, shares: Number(r.shares) || 0, spend_rm: Number(r.spend_rm) || 0, leads: Number(r.leads) || 0, by: String(r.by || "") };
+  }).reverse();
+}
+function metricAdd_(b, user) {
+  var n = function (v) { return v === "" || v === undefined || v === null ? 0 : Number(v) || 0; };
+  appendRow_("Metrics", { id: Date.now().toString(36), date: b.date || today_(), platform: b.platform || "", label: b.label || "", views: n(b.views), likes: n(b.likes), comments: n(b.comments), shares: n(b.shares), spend_rm: n(b.spend_rm), leads: n(b.leads), createdAt: new Date().toISOString(), by: user.name });
+  return { ok: true };
+}
+function metricDelete_(id) {
+  var rows = rows_("Metrics");
+  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_("Metrics").deleteRow(rows[i]._row); delete memo_.rows.Metrics; break; }
+  return { ok: true };
+}
+function recentMetrics_(days) {
+  var cutoff = Date.now() - days * 86400000;
+  return metricsList_().filter(function (m) { return new Date(m.date + "T00:00:00").getTime() >= cutoff; });
+}
+function saveShots_(p, user) { // {date, filmed:{S1:true}, creatorNotes}
+  var key = "content/" + p.date;
+  var pack = readJSON_(key, null);
+  if (!pack) throw new Error("tiada pakej untuk tarikh ini");
+  if (p.filmed) { pack.filmed = pack.filmed || {}; for (var k in p.filmed) pack.filmed[k] = p.filmed[k]; }
+  if (p.creatorNotes !== undefined) pack.creatorNotes = String(p.creatorNotes);
+  pack.updatedAt = new Date().toISOString(); pack.updatedBy = user.name;
+  writeJSON_(key, pack);
+  return { ok: true, pack: pack };
+}
+
+// ======================================================================
+// Runs: dijalankan segera dalam permintaan ini; sheet Runs = log + kunci "sedang berjalan"
+// ======================================================================
+var AGENTS = { research: { step: "01", name: "Research" }, manager: { step: "02", name: "Marketing manager" }, content: { step: "03", name: "Content" }, ads: { step: "05", name: "Ads" } };
+
+function runsList_(limit) {
+  var rows = rows_("Runs").slice().reverse();
+  return rows.slice(0, limit || 30).map(function (r) {
+    return { id: String(r.id), agent: String(r.agent), step: String(r.step), name: String(r.name), trigger: String(r.trigger), status: String(r.status), startedAt: String(r.startedAt), finishedAt: r.finishedAt ? String(r.finishedAt) : null, error: r.error ? String(r.error) : null, summary: String(r.summary || ""), tokens: Number(r.tokens) || 0, model: String(r.model || ""), by: String(r.by || "") };
+  });
+}
+function startRun_(agent, opts, trigger, by) {
+  if (!AGENTS[agent]) throw new Error("Ejen tidak dikenali: " + agent);
+  if (!hasKey_()) throw new Error("Kunci API Anthropic belum dipasang. Owner/PIC: Tetapan > Claude API.");
+  if (!getProfile_().brand) throw new Error("Isi profil perniagaan dahulu (Tetapan > Profil).");
+  opts = opts || {};
+  var rows = rows_("Runs");
+  var stale = Date.now() - RUN_STALE_MS;
+  for (var i = rows.length - 1; i >= 0 && i >= rows.length - 20; i--) {
+    var r = rows[i];
+    if (String(r.agent) === agent && r.status === "running" && new Date(String(r.startedAt)).getTime() > stale) return { id: String(r.id), agent: agent, status: "running", already: true };
+  }
+  var id = newId_("run");
+  appendRow_("Runs", { id: id, agent: agent, step: AGENTS[agent].step, name: AGENTS[agent].name, trigger: trigger, status: "running", startedAt: new Date().toISOString(), finishedAt: "", error: "", summary: "", tokens: "", model: modelId_(), by: by || "", opts: JSON.stringify(opts) });
+  var rowNo = 0;
+  rows_("Runs").forEach(function (x) { if (String(x.id) === id) rowNo = x._row; });
+  var upd = {}, item = null;
+  try {
+    if (agent === "research") item = runResearch_();
+    else if (agent === "manager") item = runManager_();
+    else if (agent === "content") item = runContent_(opts.date);
+    else item = runAds_();
+    upd.status = "ok"; upd.tokens = item.usage ? (item.usage.input + item.usage.output) : ""; upd.model = item.model || modelId_();
+    upd.summary = summarize_(agent, item);
+  } catch (err) {
+    upd.status = "error"; upd.error = String(err && err.message || err).slice(0, 2000);
+    console.error(agent, err);
+  }
+  upd.finishedAt = new Date().toISOString();
+  if (rowNo) updateRow_("Runs", rowNo, upd);
+  var out = { id: id, agent: agent, status: upd.status, summary: upd.summary || "", error: upd.error || null, tokens: upd.tokens || 0 };
+  if (upd.status === "ok" && opts.then && trigger === "auto") out.next = startRun_(opts.then, {}, trigger, by);
+  return out;
+}
+function summarize_(agent, item) {
+  var d = item.data || {};
+  if (agent === "research") return (d.trends || []).length + " trend, " + (d.search_queries || []).length + " carian, " + (d.hooks || []).length + " hook";
+  if (agent === "manager") return (d.theme || "") + " - " + (d.schedule || []).length + " slot, bajet RM" + (d.budget ? d.budget.ads_rm : "-") + ", " + (item.approvalsAdded || 0) + " kelulusan";
+  if (agent === "content") return d.date + ": " + (d.posts || []).length + " pos, " + (d.shot_list || []).length + " shot, " + (d.poster_briefs || []).length + " poster";
+  if (agent === "ads") return (d.ad_cuts || []).length + " potongan iklan, " + (d.results_check ? d.results_check.verdict : "") + ", " + (item.approvalsAdded || 0) + " kelulusan";
+  return "selesai";
+}
+
+// ======================================================================
+// Penjadual (trigger tick setiap 30 minit)
+// ======================================================================
+function pastTime_(hhmm, now) {
+  var p = String(hhmm || "00:00").split(":");
+  var h = Number(p[0]) || 0, m = Number(p[1]) || 0;
+  return now.getHours() > h || (now.getHours() === h && now.getMinutes() >= m);
+}
+function daysBetween_(a, b) { return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000); }
+function nextRuns_(s) {
+  var st = readJSON_("state", {}) || {};
+  var today = today_();
+  var adsDue = !st.ads || daysBetween_(st.ads, today) >= s.schedule.adsEveryDays;
+  var rd = DAY_MS[s.schedule.researchDay];
+  return { research: rd + " " + s.schedule.researchTime, manager: rd + " " + s.schedule.planTime, content: "Setiap hari " + s.schedule.contentTime, ads: adsDue ? "Hari ini " + s.schedule.adsTime : "Setiap " + s.schedule.adsEveryDays + " hari " + s.schedule.adsTime, lastRun: st, autoRun: s.autoRun, todayIsResearchDay: new Date().getDay() === s.schedule.researchDay };
+}
+function tick() {
+  var s = getSettings_();
+  if (!s.autoRun) return;
+  if (!getProfile_().brand) return; // jangan auto-jalan selagi profil belum diisi
+  if (!hasKey_()) return;           // tiada kunci API: penjadual rehat
+  var now = new Date();
+  var today = today_(now);
+  var st = readJSON_("state", {}) || {};
+  var fire = function (agent, opts) { st[agent] = today; writeJSON_("state", st); try { startRun_(agent, opts || {}, "auto", "penjadual"); } catch (e) { console.error("tick", agent, e); } };
+  if (now.getDay() === s.schedule.researchDay) {
+    if (st.research !== today && pastTime_(s.schedule.researchTime, now)) { st.manager = today; fire("research", { then: "manager" }); }
+    else if (st.manager !== today && st.research === today && pastTime_(s.schedule.planTime, now)) fire("manager");
+  }
+  if (st.content !== today && pastTime_(s.schedule.contentTime, now)) fire("content", { date: today });
+  var adsDue = !st.ads || daysBetween_(st.ads, today) >= s.schedule.adsEveryDays;
+  if (adsDue && pastTime_(s.schedule.adsTime, now)) fire("ads");
+}
+
+// ======================================================================
+// Claude API (HTTP mentah melalui UrlFetchApp)
+// ======================================================================
+function fetchClaude_(key, body) {
+  try {
+    return UrlFetchApp.fetch(API_URL, {
+      method: "post", contentType: "application/json", muteHttpExceptions: true,
+      headers: { "x-api-key": key, "anthropic-version": API_VERSION },
+      payload: JSON.stringify(body), timeoutSeconds: 300
+    });
+  } catch (e) {
+    var m = String(e && e.message || e);
+    if (/time/i.test(m)) throw new Error("Claude tidak menjawab dalam masa yang ditetapkan. Cuba lagi atau pilih model Laju di Tetapan.");
+    throw e;
+  }
+}
+function claudeAsk_(o) {
+  var key = getApiKey_();
+  if (!key) throw new Error("Tiada kunci API");
+  var messages = [{ role: "user", content: o.user }];
+  var body = {
+    model: o.model || modelId_(), max_tokens: o.maxTokens || 6000,
+    system: [{ type: "text", text: o.system, cache_control: { type: "ephemeral" } }],
+    messages: messages, output_config: {}
+  };
+  if (o.effort) body.output_config.effort = o.effort;
+  if (o.schema) body.output_config.format = { type: "json_schema", schema: o.schema };
+  if (o.tools) body.tools = o.tools;
+  var usage = { input: 0, output: 0 };
+  var resp, tries = 0;
+  while (tries++ < 8) {
+    var http = fetchClaude_(key, body);
+    var code = http.getResponseCode();
+    var text = http.getContentText();
+    if (code === 400 && body.output_config.effort && /effort/i.test(text)) { delete body.output_config.effort; continue; } // model tanpa sokongan effort
+    if (code === 529 || code === 429) { Utilities.sleep(1500); if (tries < 3) continue; }
+    if (code >= 400) {
+      var msg = text;
+      try { msg = JSON.parse(text).error.message; } catch (e) {}
+      throw new Error("Claude API " + code + ": " + msg);
+    }
+    resp = JSON.parse(text);
+    if (resp.usage) { usage.input += resp.usage.input_tokens || 0; usage.output += resp.usage.output_tokens || 0; }
+    if (resp.stop_reason === "pause_turn") { messages.push({ role: "assistant", content: resp.content }); continue; }
+    break;
+  }
+  if (!resp) throw new Error("Claude tidak memberi jawapan");
+  if (resp.stop_reason === "refusal") throw new Error("Claude menolak permintaan ini" + (resp.stop_details && resp.stop_details.explanation ? ": " + resp.stop_details.explanation : ""));
+  if (resp.stop_reason === "max_tokens") throw new Error("Jawapan terpotong (max_tokens)");
+  var out = resp.content.filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("\n");
+  var data = out;
+  if (o.schema) {
+    try { data = JSON.parse(out); } catch (e) {
+      var m = out.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error("Output bukan JSON yang sah");
+      data = JSON.parse(m[0]);
+    }
+  }
+  return { data: data, text: out, usage: usage, model: resp.model };
+}
+function langRule_(lang) {
+  if (lang === "en") return "Write all output in English.";
+  if (lang === "mix") return "Write in natural Malaysian style: Bahasa Malaysia mixed with common English marketing terms, the way Malaysian brands post on social media.";
+  return "Tulis semua output dalam Bahasa Malaysia yang semula jadi dan mudah difahami (istilah pemasaran Inggeris yang biasa boleh dikekalkan).";
+}
+var BRIEF_RULE = " Be concise: short sentences, no filler, no repetition. Quality over quantity.";
+
+// ======================================================================
+// Skema output (structured outputs)
+// ======================================================================
+function S_(props) { return { type: "object", properties: props, required: Object.keys(props), additionalProperties: false }; }
+var str_ = { type: "string" }, num_ = { type: "number" }, bool_ = { type: "boolean" };
+function arr_(items) { return { type: "array", items: items }; }
+var researchSchema = S_({ summary: str_, trends: arr_(S_({ title: str_, why_it_matters: str_, source: str_ })), search_queries: arr_(S_({ query: str_, intent: str_ })), competitor_moves: arr_(str_), opportunities: arr_(str_), hooks: arr_(str_), avoid: arr_(str_) });
+var planSchema = S_({ week_start: str_, theme: str_, goal: str_, kpis: arr_(S_({ name: str_, target: str_ })), pillars: arr_(str_), schedule: arr_(S_({ day: str_, platform: str_, format: str_, idea: str_, cta: str_ })), budget: S_({ ads_rm: num_, note: str_ }), big_decisions: arr_(S_({ title: str_, detail: str_, amount_rm: num_, needs_owner: bool_ })), brief_for_content: str_, brief_for_ads: str_, manager_note: str_ });
+var contentSchema = S_({ date: str_, focus: str_, posts: arr_(S_({ platform: str_, format: str_, hook: str_, caption: str_, hashtags: arr_(str_), cta: str_, best_time: str_ })), shot_list: arr_(S_({ id: str_, scene: str_, shot_type: str_, duration_s: num_, props: str_, talent: str_, notes: str_ })), poster_briefs: arr_(S_({ title: str_, headline: str_, subheadline: str_, visual_direction: str_, size: str_ })), creator_tips: arr_(str_) });
+var adsSchema = S_({ ad_cuts: arr_(S_({ name: str_, source_shot_ids: arr_(str_), length_s: num_, hook: str_, script: str_, cta: str_, platform: str_, audience: str_ })), results_check: S_({ summary: str_, verdict: str_, actions: arr_(str_) }), budget_recommendation: S_({ daily_rm: num_, total_rm: num_, reason: str_ }), big_decisions: arr_(S_({ title: str_, detail: str_, amount_rm: num_, needs_owner: bool_ })) });
+
+// ======================================================================
+// Ejen (semua memerlukan kunci API)
+// ======================================================================
+function profileText_(p) {
+  return ["Jenama: " + (p.brand || "(belum diisi)"), "Perniagaan: " + (p.business || "(belum diisi)"), "Produk/servis: " + (p.products || "(belum diisi)"), "Audiens sasaran: " + (p.audience || "(belum diisi)"), "Lokasi: " + p.location, "Platform: " + (p.platforms || []).join(", "), "Nada: " + p.tone, "USP: " + (p.usp || "-"), "Bajet iklan bulanan: RM" + p.monthlyAdsBudgetRM, "Nota pemilik: " + (p.notes || "-")].join("\n");
+}
+
+// 01 RESEARCH (Isnin pagi) - carian web, kemudian tukar nota kepada JSON
+function runResearch_() {
+  var profile = getProfile_();
+  var search = claudeAsk_({
+    system: "You are the Research agent for a small marketing team in " + profile.location + ". Today is " + today_() + ". Use web search (at most 3 searches) to find what is trending this week and what people are searching for, relevant to this organisation. Be concrete and recent. Cite the source (site name or URL) for every finding. Keep the notes compact (under 500 words). " + langRule_(profile.language) + BRIEF_RULE,
+    user: "Business profile:\n" + profileText_(profile) + "\n\nFind: (1) 4 current trends/formats on " + (profile.platforms || []).join(", ") + " relevant to this organisation, (2) 5 search queries people type for this kind of product/service in " + profile.location + ", (3) 3 things competitors are doing, (4) 3-4 opportunities for this week, (5) 5 hook lines, (6) 3 things to avoid. Write organised notes with sources.",
+    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }], effort: "low", maxTokens: 4000
+  });
+  var structured = claudeAsk_({ system: "Convert research notes into the required JSON. Keep every source. " + langRule_(profile.language), user: search.text, schema: researchSchema, effort: "low", maxTokens: 4000 });
+  var usage = { input: search.usage.input + structured.usage.input, output: search.usage.output + structured.usage.output };
+  var item = { id: newId_("rs"), createdAt: new Date().toISOString(), model: search.model, usage: usage, data: structured.data, notes: search.text };
+  writeJSON_("research", item);
+  pushHistory_("research-history", { id: item.id, createdAt: item.createdAt, data: item.data }, 12);
+  return item;
+}
+
+// 02 MARKETING MANAGER (Isnin)
+function runManager_() {
+  var profile = getProfile_(), settings = getSettings_();
+  var research = readJSON_("research", null), lastPlan = readJSON_("plan", null), metrics = recentMetrics_(14);
+  var res = claudeAsk_({
+    system: "You are the Marketing Manager agent. Each Monday you plan the week and write the brief for the Content agent and the Ads agent. Be specific, realistic for a small team whose content creators film with a phone, and tie every idea to the research. Decisions costing RM" + settings.bigBudgetRM + " or more, or anything strategic (new channel, collaboration, big discount), go into big_decisions with needs_owner=true; the Owner approves from their phone. Respect previous Owner decisions. week_start must be an ISO date (the Monday of this week). The schedule must cover all 7 days (Isnin..Ahad), one slot per day. At most 3 KPIs, 3 pillars, 3 big decisions; each brief under 120 words. " + langRule_(profile.language) + BRIEF_RULE,
+    user: ["Today: " + today_() + " (" + DAY_MS[new Date().getDay()] + ")", "Business profile:\n" + profileText_(profile), "Weekly ads budget available: about RM" + Math.round(profile.monthlyAdsBudgetRM / 4), "Latest research (" + (research ? research.createdAt : "none") + "):\n" + (research ? JSON.stringify(research.data) : "No research yet - plan from the profile."), "Last week's plan:\n" + (lastPlan ? JSON.stringify(lastPlan.data) : "None"), "Metrics last 14 days:\n" + (metrics.length ? JSON.stringify(metrics) : "None"), "Owner decisions so far:\n" + approvalsContext_()].join("\n\n"),
+    schema: planSchema, effort: "medium", maxTokens: 6000
+  });
+  var data = res.data;
+  var item = { id: newId_("pl"), createdAt: new Date().toISOString(), model: res.model, usage: res.usage, data: data };
+  writeJSON_("plan", item);
+  pushHistory_("plan-history", { id: item.id, createdAt: item.createdAt, data: data }, 12);
+  var decisions = (data.big_decisions || []).slice();
+  if ((data.budget && data.budget.ads_rm || 0) >= settings.bigBudgetRM) decisions.push({ title: "Bajet iklan minggu ini", detail: data.budget.note, amount_rm: data.budget.ads_rm, needs_owner: true });
+  item.approvalsAdded = queueApprovals_("Marketing manager", decisions, item.id);
+  return item;
+}
+
+// 03 CONTENT (setiap hari)
+function runContent_(date) {
+  date = date || today_();
+  var profile = getProfile_(), plan = readJSON_("plan", null), research = readJSON_("research", null);
+  var idx = readJSON_("content-index", []) || [];
+  var recent = idx.slice(0, 5).map(function (d) { return readJSON_("content/" + d, null); }).filter(Boolean);
+  var dayName = DAY_MS[new Date(date + "T00:00:00").getDay()];
+  var res = claudeAsk_({
+    system: "You are the Content agent. Every day you prepare what the human content creator needs to film and post today: ready-to-paste captions, a numbered shot list (ids S1, S2, ...) that one person can film with a phone in under 45 minutes, and poster briefs for the designer/Canva. Follow the Marketing Manager's brief and today's slot in the weekly schedule. Do not repeat recent posts. Each shot needs a clear scene, shot type, duration in seconds, props, talent and practical notes. Produce 2-3 posts, 4-5 shots, 1 poster brief and 3 creator tips. " + langRule_(profile.language) + BRIEF_RULE,
+    user: ["Date: " + date + " (" + dayName + ")", "Business profile:\n" + profileText_(profile), "Weekly plan and brief:\n" + (plan ? JSON.stringify(plan.data) : "No plan yet - create a sensible day of content from the profile."), "Research hooks/trends:\n" + (research ? JSON.stringify({ hooks: research.data.hooks, trends: research.data.trends, avoid: research.data.avoid }) : "None"), "Recent content (avoid repeating):\n" + (recent.length ? recent.map(function (c) { return c.data.date + ": " + c.data.focus + " | " + (c.data.posts || []).map(function (p) { return p.hook; }).join(" / "); }).join("\n") : "None")].join("\n\n"),
+    schema: contentSchema, effort: "medium", maxTokens: 6000
+  });
+  var data = res.data;
+  data.date = date;
+  var prev = readJSON_("content/" + date, null);
+  var item = { id: newId_("ct"), createdAt: new Date().toISOString(), model: res.model, usage: res.usage, data: data, filmed: (prev && prev.filmed) || {}, creatorNotes: (prev && prev.creatorNotes) || "" };
+  writeJSON_("content/" + date, item);
+  idx = idx.filter(function (d) { return d !== date; }); idx.unshift(date); idx.sort().reverse();
+  writeJSON_("content-index", idx.slice(0, 90));
+  return item;
+}
+
+// 05 ADS (setiap 2 hari)
+function runAds_() {
+  var profile = getProfile_(), settings = getSettings_(), plan = readJSON_("plan", null), metrics = recentMetrics_(14), lastAds = readJSON_("ads", null);
+  var idx = readJSON_("content-index", []) || [];
+  var packs = idx.slice(0, 7).map(function (d) { return readJSON_("content/" + d, null); }).filter(Boolean);
+  var filmedSummary = packs.map(function (c) {
+    return { date: c.data.date, focus: c.data.focus, shots: (c.data.shot_list || []).map(function (s) { return { id: c.data.date + "/" + s.id, scene: s.scene, filmed: !!(c.filmed && c.filmed[s.id]) }; }), hooks: (c.data.posts || []).map(function (p) { return p.hook; }), creatorNotes: c.creatorNotes || "" };
+  });
+  var res = claudeAsk_({
+    system: "You are the Ads agent. Every 2 days you (1) propose 2-3 ad cuts built ONLY from footage the content creator has already marked as filmed (reference shots by their ids), each with a short edit script, (2) check results from the metrics the team entered and say plainly what is working and what to stop (3 actions max), (3) recommend the budget for the next 2 days within the weekly ads budget. Anything RM" + settings.bigBudgetRM + " or more, or any budget increase beyond the weekly plan, goes to big_decisions with needs_owner=true for the Owner to approve from their phone. " + langRule_(profile.language) + BRIEF_RULE,
+    user: ["Today: " + today_(), "Business profile:\n" + profileText_(profile), "Ads brief from the Marketing Manager:\n" + (plan ? plan.data.brief_for_ads + "\nWeekly ads budget: RM" + plan.data.budget.ads_rm : "No plan yet"), "Content packs & filmed status (last 7 days):\n" + JSON.stringify(filmedSummary), "Metrics last 14 days:\n" + (metrics.length ? JSON.stringify(metrics) : "None entered yet"), "Previous ads run:\n" + (lastAds ? JSON.stringify(lastAds.data.results_check) : "None"), "Owner decisions so far:\n" + approvalsContext_()].join("\n\n"),
+    schema: adsSchema, effort: "medium", maxTokens: 6000
+  });
+  var data = res.data;
+  var item = { id: newId_("ad"), createdAt: new Date().toISOString(), model: res.model, usage: res.usage, data: data };
+  writeJSON_("ads", item);
+  pushHistory_("ads-history", { id: item.id, createdAt: item.createdAt, data: data }, 12);
+  item.approvalsAdded = queueApprovals_("Ads", data.big_decisions || [], item.id);
+  return item;
+}
+
+// ======================================================================
+// Segmen: 1 Sekolah (SMK KL/Selangor + Swasta/Antarabangsa), 2 Sponsorship, 3 Agensi, 4 Sekolah Terpilih (diisi staf)
+// Data dalam sheet Sekolah / Sponsorship / Agensi / SekolahTerpilih. Seed awal dalam SegmentSeed.gs (SEGMENT_SEED).
+// ======================================================================
+function segSheet_(kind) {
+  var name = SEGMENTS[kind];
+  if (!name) throw new Error("Segmen tidak dikenali: " + kind);
+  return name;
+}
+function segList_(kind) {
+  var name = segSheet_(kind);
+  var cols = SHEETS[name];
+  if (!rows_(name).length && typeof SEGMENT_SEED !== "undefined" && SEGMENT_SEED[kind]) segImport_(kind, false); // seed sekali bila sheet kosong
+  return rows_(name).filter(function (r) { return String(r.id) !== ""; }).map(function (r) {
+    var o = {};
+    cols.forEach(function (c) { o[c] = r[c] === null || r[c] === undefined ? "" : (r[c] instanceof Date ? r[c].toISOString() : String(r[c])); });
+    return o;
+  });
+}
+function segClean_(name, row, user) {
+  var cols = SHEETS[name];
+  var o = {};
+  cols.forEach(function (c) { if (row[c] !== undefined && c !== "id" && c !== "updatedAt" && c !== "by") o[c] = String(row[c] === null ? "" : row[c]).trim(); });
+  o.updatedAt = new Date().toISOString();
+  o.by = user ? user.name : "import";
+  return o;
+}
+function segSave_(kind, row, user) { // row tanpa id = tambah; dengan id = kemas kini
+  var name = segSheet_(kind);
+  var o = segClean_(name, row, user);
+  var label = name === "Sponsorship" || name === "Agensi" || name === "Sekolah" ? "nama" : "sekolah";
+  if (row.id) {
+    var rows = rows_(name);
+    for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(row.id)) { updateRow_(name, rows[i]._row, o); return { ok: true, id: String(row.id) }; }
+    throw new Error("Rekod tidak dijumpai");
+  }
+  if (!o[label]) throw new Error("Nama diperlukan");
+  o.id = newId_(kind.slice(0, 2));
+  appendRow_(name, o);
+  return { ok: true, id: o.id };
+}
+function segDelete_(kind, id) {
+  var name = segSheet_(kind);
+  var rows = rows_(name);
+  for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === String(id)) { sheet_(name).deleteRow(rows[i]._row); delete memo_.rows[name]; return { ok: true }; }
+  throw new Error("Rekod tidak dijumpai");
+}
+// Import seed (SegmentSeed.gs). Tanpa force: hanya tambah rekod yang belum ada (padan nama+negeri). Dengan force: tambah semua.
+function segImport_(kind, force) {
+  var name = segSheet_(kind);
+  if (typeof SEGMENT_SEED === "undefined" || !SEGMENT_SEED[kind]) return { ok: true, added: 0, note: "tiada seed" };
+  var cols = SHEETS[name];
+  var existing = rows_(name);
+  var seen = {};
+  existing.forEach(function (r) { seen[(String(r.nama || r.sekolah) + "|" + String(r.negeri || "")).toLowerCase()] = true; });
+  var now = new Date().toISOString();
+  var out = [];
+  SEGMENT_SEED[kind].forEach(function (s) {
+    var k = (String(s.nama || s.sekolah || "") + "|" + String(s.negeri || "")).toLowerCase();
+    if (!force && seen[k]) return;
+    seen[k] = true;
+    var o = {}; cols.forEach(function (c) { o[c] = s[c] === undefined || s[c] === null ? "" : String(s[c]); });
+    o.id = newId_(kind.slice(0, 2)); o.updatedAt = now; o.by = "seed";
+    out.push(cols.map(function (c) { return o[c]; }));
+  });
+  if (out.length) {
+    var sh = sheet_(name);
+    sh.getRange(sh.getLastRow() + 1, 1, out.length, cols.length).setValues(out);
+    delete memo_.rows[name];
+  }
+  return { ok: true, added: out.length, total: rows_(name).length };
+}
+// Carian AI: Claude + web search mencadangkan rekod baharu untuk segmen (pengguna semak dahulu sebelum tambah)
+function segAi_(kind, query) {
+  var name = segSheet_(kind);
+  if (!hasKey_()) throw new Error("Kunci API Anthropic belum dipasang. Owner/PIC: Tetapan > Claude API.");
+  if (!query) throw new Error("Tulis apa yang hendak dicari");
+  var cols = SHEETS[name].filter(function (c) { return ["id", "updatedAt", "by", "pic", "pic_staf", "nota", "catatan"].indexOf(c) < 0; });
+  var props = {}; cols.forEach(function (c) { props[c] = str_; });
+  var schema = S_({ rows: arr_(S_(props)), note: str_ });
+  var ctx = { sekolah: "schools in Malaysia (SMK government secondary schools, private secondary schools, international schools). kategori must be SMK, Swasta or Antarabangsa.", sponsorship: "scholarships / sponsorships / study loans for university students in Malaysia that are open to students in general to apply (note whether private-university students are eligible in ipts_layak: Ya/Tidak/Tidak pasti). jenis: Biasiswa, Pinjaman, Pinjaman boleh ubah, Bantuan or Zakat.", agensi: "government and private agencies in Malaysia related to education (ministries, Jabatan Pendidikan Negeri, Pejabat Pendidikan Daerah, state Yayasan, GLC foundations, associations). kategori: Kerajaan Persekutuan, Jabatan Pendidikan Negeri, Pejabat Pendidikan Daerah, Yayasan Negeri, Agensi Kerajaan Lain or Swasta / NGO / Persatuan.", terpilih: "schools in Malaysia that could be adopted (sekolah angkat) by a private university." }[kind];
+  var existing = segList_(kind).map(function (r) { return r.nama || r.sekolah; }).filter(String);
+  var res = claudeAsk_({
+    system: "You are a research assistant for a Malaysian private university's Corporate Marketing, Sponsorship & School team. Use web search (at most 4 searches) to find " + ctx + " Return only facts you found; leave a field empty string if unknown, never guess phone numbers, emails or amounts. Use official sources and put the official website in laman/link. Write text fields in Bahasa Malaysia. Skip entries already in the list given. Return at most 15 rows.",
+    user: "Search request: " + query + "\n\nAlready in our list (skip these):\n" + existing.slice(0, 400).join("; "),
+    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 4 }], schema: schema, effort: "low", maxTokens: 6000
+  });
+  return { rows: res.data.rows || [], note: res.data.note || "", usage: res.usage };
+}

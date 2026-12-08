@@ -1,0 +1,11 @@
+{
+  "name": "Marketing Flow · AI Agents",
+  "short_name": "Marketing Flow",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f1",
+  "theme_color": "#1b1b1a",
+  "icons": [
+    { "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b1b1a'/%3E%3Ccircle cx='22' cy='32' r='9' fill='%23fff'/%3E%3Ccircle cx='44' cy='32' r='9' fill='%234f7f7a'/%3E%3C/svg%3E", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
