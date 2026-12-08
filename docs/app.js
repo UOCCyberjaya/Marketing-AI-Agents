@@ -76,6 +76,8 @@ var sha256hex = (function () {
   };
 })();
 function ph(id, pw) { var h = sha256hex("uoc-mf|" + String(id).toLowerCase() + "|" + pw); for (var i = 0; i < 2000; i++) h = sha256hex(h + "|" + pw); return h; }
+var SESSION_PW = "";
+function aiUrl() { var c = cfgGet(); return (c.aiUrl != null ? c.aiUrl : (window.APP_CONFIG || {}).aiUrl) || ""; }
 function cfgGet() { return cget("mk_cfg", {}); }
 function staffList() { var c = cfgGet(); return c.staff || (window.APP_CONFIG || {}).staff || []; }
 function saveStaff(list) { var c = cfgGet(); c.staff = list; cset("mk_cfg", c); }
@@ -251,8 +253,22 @@ function showLogin() {
     var q = $("#loginWho").value.trim().toLowerCase(), pw = $("#loginPw").value;
     var hit = STAFF.filter(function (s) { return s.name.toLowerCase() === q || s.id.toLowerCase() === q; })[0];
     if (!hit || !hit.ph || ph(hit.id, pw) !== expectedHash(hit)) { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; return toast(t("login_fail"), true); }
-    cset("mk_fail", { n: 0, until: 0 }); localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home");
+    cset("mk_fail", { n: 0, until: 0 }); SESSION_PW = pw; localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home");
   };
+}
+function aiRun(prompt, done) {
+  var u = me(); if (!u) return;
+  var go = function (pw) {
+    toast(t("ai_running")); var btn = $("#aiRun"); if (btn) btn.disabled = true;
+    fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ id: u.id, pw: pw, prompt: prompt }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (btn) btn.disabled = false; if (!j.ok) { if (/kata laluan/.test(j.error || "")) SESSION_PW = ""; return toast(j.error || t("ai_fail"), true); } SESSION_PW = pw; done(j.text); })
+      .catch(function () { if (btn) btn.disabled = false; toast(t("ai_fail"), true); });
+  };
+  if (SESSION_PW) return go(SESSION_PW);
+  openModal('<div class="head"><h2>⚡ ' + t("ai_run") + '</h2></div><label class="f"><span>' + t("password") + '</span><input type="password" id="aiPw" autocomplete="current-password"></label><div class="small muted">' + t("ai_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="aiGo">' + t("ai_run") + '</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
+    $("#aiGo", el).onclick = function () { var v = $("#aiPw", el).value; if (!v) return; closeModal(); go(v); };
+  });
 }
 function logout() { closeModal(); localStorage.removeItem("mk_user"); document.body.classList.remove("menu-open"); showLogin(); }
 
@@ -480,6 +496,10 @@ function renderAgent() {
     '<div class="panel step-panel"><div class="stephead"><span class="n">3</span><h2>' + t("step_result") + "</h2>" + (saved ? '<span class="small muted">' + t("saved_at") + " " + fmtTime(saved.savedAt) + "</span>" : "") + "</div>" +
     (saved ? '<div class="result">' + (saved.data ? resultHtml(saved.data) : '<div class="panel warn small">' + t("raw_only") + '</div><pre class="raw">' + esc(saved.raw) + "</pre>") + "</div>" : '<div class="empty small">' + t("no_result") + "</div>") + "</div>";
   bindAiLinks($("#main"), "agLinks", function () { return $("#prompt").value; });
+  if (aiUrl() && canEdit()) {
+    var lk = $("#agLinks"); lk.insertAdjacentHTML("afterbegin", '<button class="btn sm accent" id="aiRun">⚡ ' + t("ai_run") + "</button>");
+    $("#aiRun").onclick = function () { aiRun($("#prompt").value, function (txt) { $("#reply").value = txt; $("#saveReply").click(); }); };
+  }
   var cd = $("#cDate"); if (cd) cd.onchange = function () { cDate = cd.value || today(); render(); };
   $("#saveReply").onclick = function () {
     var raw = $("#reply").value.trim(); if (!raw) return toast(t("paste_first"), true);
@@ -587,6 +607,7 @@ function renderSettings() {
     '<div class="panel"><h2>' + t("biz_profile") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("biz_profile_desc") + '</div><form id="pF"><div class="grid2">' + inp("brand", t("p_brand")) + inp("business", t("p_business")) + ta("products", t("p_products")) + ta("audience", t("p_audience")) + inp("location", t("p_location")) + inp("platforms", t("p_platforms")) + inp("tone", t("p_tone")) + inp("usp", t("p_usp")) +
     '<label class="f"><span>' + t("p_language") + '</span><select name="language"><option value="ms" ' + (p.language === "ms" ? "selected" : "") + ">Bahasa Malaysia</option><option value=\"en\" " + (p.language === "en" ? "selected" : "") + ">English</option><option value=\"mix\" " + (p.language === "mix" ? "selected" : "") + ">BM + English</option></select></label>" +
     inp("monthlyAdsBudgetRM", t("p_budget"), "number", 'min="0"') + inp("bigBudgetRM", t("p_big"), "number", 'min="0"') + ta("notes", t("p_notes")) + '</div><div class="row" style="margin-top:8px"><button class="btn primary" type="submit">' + t("save") + "</button></div></form></div>" +
+    '<div class="panel"><h2>⚡ ' + t("ai_title") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("ai_desc") + '</div><label class="f"><span>' + t("ai_url") + '</span><input type="url" id="aiUrlIn" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(aiUrl()) + '"></label><div class="row wrap" style="margin-top:8px"><button class="btn primary" id="aiSave">' + t("save") + '</button><button class="btn" id="aiStaff">⧉ ' + t("ai_staffjson") + '</button></div></div>' +
     '<div class="panel"><h2>' + t("publish") + '</h2><div class="small muted" style="margin-bottom:10px">' + t("publish_desc") + '</div><div class="row wrap"><button class="btn primary" id="exCfg">⬇ ' + t("export_cfg") + '</button><button class="btn" id="dropCfg">↺ ' + t("drop_local") + '</button><button class="btn bad" id="resetAll">' + t("reset_all") + "</button></div></div>" +
     '<div class="panel"><h2>' + t("about") + '</h2><ul class="bul small"><li>' + t("about_1") + "</li><li>" + t("about_2") + "</li><li>" + t("about_3") + "</li></ul></div>";
   $("#pF").onsubmit = function (e) {
@@ -610,8 +631,10 @@ function renderSettings() {
     };
   });
   $("#stAdd").onclick = staffForm;
+  $("#aiSave").onclick = function () { var c = cfgGet(); c.aiUrl = $("#aiUrlIn").value.trim(); cset("mk_cfg", c); toast(t("saved")); render(); };
+  $("#aiStaff").onclick = function () { copy(JSON.stringify(staffList().map(function (s) { return { id: s.id, role: roleOfStaff(s), ph: s.ph }; })), t("copied")); };
   $("#exCfg").onclick = function () {
-    var cfg = { profile: P(), staff: staffList() };
+    var cfg = { profile: P(), staff: staffList(), aiUrl: aiUrl() };
     download("config.js", "// config.js - konfigurasi kongsi: profil perniagaan dan senarai staf (kata laluan disimpan sebagai cincangan, bukan teks biasa).\n// Owner boleh ubah melalui Tetapan, kemudian Eksport config.js dan ganti fail ini di GitHub.\nwindow.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n", "text/javascript");
   };
   $("#dropCfg").onclick = function () { if (!confirm(t("confirm_drop"))) return; localStorage.removeItem("mk_cfg"); if (!me()) logout(); else render(); };
