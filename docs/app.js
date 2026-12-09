@@ -281,6 +281,7 @@ document.addEventListener("click", function (e) {
   if (T.classList.contains("scrim")) document.body.classList.remove("menu-open");
   if (T.closest("#userBtn")) userModal();
   if (T.closest(".install-btn")) doInstall();
+  var exb = T.closest("[data-ex]"); if (exb) showExample(exb.getAttribute("data-ex"));
   if (T.closest("#logoutBtn") || T.closest("[data-logout]")) logout();
 });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeModal(); document.body.classList.remove("menu-open"); } });
@@ -609,14 +610,23 @@ function renderFlow() {
   $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_flow") + '</h1><div class="muted small">' + t("flow_desc") + "</div></div></div>" +
     (!P().brand || !P().business ? '<div class="panel warn small">' + t("profile_warn") + ' <a href="#settings" data-go="settings"><b>' + t("nav_settings") + "</b></a></div>" : "") +
     '<div class="flow">' + node("research", "01", false, (R.research || {}).savedAt) + arrow + node("plan", "02", false, (R.plan || {}).savedAt) + arrow + node("content", "03", false, ((R.content || {})[today()] || {}).savedAt) + arrow + node("creator", "04", true, null, creatorProgress(today())) + arrow + node("ads", "05", false, (R.ads || {}).savedAt) + arrow + node("owner", "06", true, null, pend ? t("pending_n", { n: pend }) : t("none_pending")) + "</div>" +
-    '<div class="panel"><h2>' + t("how_title") + '</h2><ol class="how">' + [1, 2, 3, 4].map(function (i) { return "<li>" + t("how_" + i) + "</li>"; }).join("") + "</ol></div>";
+    '<div class="panel"><div class="head"><h2>📄 ' + t("example_all") + '</h2></div><div class="small muted" style="margin-bottom:10px">' + t("example_all_desc") + '</div><div class="row wrap">' + ["research", "plan", "content", "ads"].map(function (a) { return '<button class="btn" data-ex="' + a + '">' + SUBIC[a] + " " + t("nav_" + a) + "</button>"; }).join("") + "</div></div>" + '<div class="panel"><h2>' + t("how_title") + '</h2><ol class="how">' + [1, 2, 3, 4].map(function (i) { return "<li>" + t("how_" + i) + "</li>"; }).join("") + "</ol></div>";
+}
+// Contoh hasil ejen (examples.js): pratonton seperti hasil sebenar; boleh salin JSON atau tampal ke kotak 2.
+function showExample(agent) {
+  var ex = (window.AI_EXAMPLES || {})[agent]; if (!ex) return;
+  var canUse = view === agent && !!$("#reply");
+  openModal('<div class="ex-wrap"><div class="head"><h2>📄 ' + t("example_title") + " · " + t("nav_" + agent) + '</h2></div><div class="panel notice small">' + t("example_note") + '</div><div class="result">' + resultHtml(ex) + '</div><div class="row wrap" style="margin-top:12px"><button class="btn" id="exCopy">⧉ ' + t("example_copy") + "</button>" + (canUse ? '<button class="btn primary" id="exUse">' + t("example_use") + "</button>" : '<button class="btn primary" data-go="' + agent + '">' + t("example_open") + "</button>") + "</div></div>", function (el) {
+    $("#exCopy", el).onclick = function () { copy(JSON.stringify(ex, null, 2)); };
+    var u = $("#exUse", el); if (u) u.onclick = function () { closeModal(); var r = $("#reply"); r.value = JSON.stringify(ex, null, 2); r.focus(); r.scrollIntoView({ block: "center" }); toast(t("example_pasted")); };
+  });
 }
 function renderAgent() {
   var agent = view, A = AGENTS[agent], c = ctx(), R = c.res;
   if (agent === "content" && !cDate) cDate = today();
   var saved = agent === "content" ? (R.content || {})[cDate] : R[agent];
   var prompt = PROMPTS[agent](ctx());
-  $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">' + A.step + " · " + t("ai_agent") + "</div><h1>" + A.ic + " " + t("nav_" + agent) + '</h1><div class="muted small">' + t("agent_desc_" + agent) + "</div></div>" +
+  $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">' + A.step + " · " + t("ai_agent") + "</div><h1>" + A.ic + " " + t("nav_" + agent) + '</h1><div class="muted small">' + t("agent_desc_" + agent) + "</div></div>" + '<button class="btn sm" data-ex="' + agent + '">📄 ' + t("example_btn") + "</button>" +
     (agent === "content" ? '<label class="f inline"><span>' + t("date") + '</span><input type="date" id="cDate" value="' + esc(cDate) + '"></label>' : "") + "</div>" +
     (!c.profile.business ? '<div class="panel warn small">' + t("profile_warn") + ' <a href="#settings" data-go="settings"><b>' + t("nav_settings") + "</b></a></div>" : "") +
     '<div class="split">' + '<div class="panel step-panel"><div class="stephead"><span class="n">1</span><h2>' + t("step_prompt") + '</h2></div><textarea id="prompt" rows="9" readonly>' + esc(prompt) + '</textarea><div class="small muted" style="margin:4px 0 8px">' + prompt.length.toLocaleString() + " " + t("chars") + "</div>" + aiLinks("agLinks") + "</div>" +

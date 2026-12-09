@@ -1,8 +1,8 @@
 // sw.js - service worker supaya laman boleh dipasang sebagai app (Android/iOS/desktop) dan dibuka tanpa internet.
 // Strategi: rangkaian dahulu untuk fail laman (versi terbaru terus dipakai), cache sebagai sandaran bila luar talian.
 // Permintaan ke luar (Apps Script / proksi AI) tidak disentuh.
-var CACHE = "mf-v1";
-var SHELL = ["./", "index.html", "style.css", "i18n.js", "prompts.js", "data.js", "logo.js", "config.js", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+var CACHE = "mf-v2";
+var SHELL = ["./", "index.html", "style.css", "i18n.js", "prompts.js", "examples.js", "data.js", "logo.js", "config.js", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
 });
