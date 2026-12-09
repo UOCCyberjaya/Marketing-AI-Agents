@@ -330,3 +330,13 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .chip.ig-own { background: #e6f6ee; color: #146c43; }
 .chip.ig-tag { background: #eaf0ff; color: #2747a8; }
 .chip.ig-rival { background: #fff1e0; color: #8a4b00; }
+
+/* v3.10 - cari idea TikTok & Instagram */
+.idea-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px dashed var(--line); }
+.idea-row:first-child { border-top: 0; }
+.idea-kw { min-width: 150px; font-size: 14px; }
+.idea-row .btn.tt { border-color: #25f4ee; box-shadow: inset 3px 0 0 #fe2c55; }
+.idea-row .btn.ig { border-color: #f3b1cf; box-shadow: inset 3px 0 0 #c13584; }
+.idea-row.cc { background: var(--soft); border-radius: 12px; padding: 8px 10px; margin-top: 6px; border-top: 0; }
+.meta-adv { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.meta-adv > summary { cursor: pointer; font-size: 15px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

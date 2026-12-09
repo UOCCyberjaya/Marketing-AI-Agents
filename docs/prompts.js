@@ -4,7 +4,7 @@
 var DAY_NAMES = ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"];
 
 var SCHEMAS = {
-  ideas: '{"summary":"","patterns":[{"pattern":"","evidence":"","source":""}],"ideas":[{"title":"","platform":"","format":"","hook":"","angle":"","why_it_works":"","inspired_by":""}],"hashtags":[""],"best_times":[""],"avoid":[""]}',
+  ideas: '{"summary":"","trending":[{"platform":"","type":"","name":"","why_relevant":"","source":""}],"patterns":[{"pattern":"","evidence":"","source":""}],"ideas":[{"title":"","platform":"","format":"","hook":"","angle":"","why_it_works":"","inspired_by":""}],"hashtags":[""],"best_times":[""],"avoid":[""]}',
   research: '{"summary":"","trends":[{"title":"","why_it_matters":"","source":""}],"search_queries":[{"query":"","intent":""}],"competitor_moves":[""],"opportunities":[""],"hooks":[""],"avoid":[""]}',
   plan: '{"week_start":"YYYY-MM-DD","theme":"","goal":"","kpis":[{"name":"","target":""}],"pillars":[""],"schedule":[{"day":"","platform":"","format":"","idea":"","cta":""}],"budget":{"ads_rm":0,"note":""},"big_decisions":[{"title":"","detail":"","amount_rm":0,"needs_owner":true}],"brief_for_content":"","brief_for_ads":"","manager_note":""}',
   content: '{"date":"YYYY-MM-DD","focus":"","posts":[{"platform":"","format":"","hook":"","caption":"","hashtags":[""],"cta":"","best_time":""}],"shot_list":[{"id":"S1","scene":"","shot_type":"","duration_s":0,"props":"","talent":"","notes":""}],"video_scripts":[{"title":"","platform":"","length_s":0,"hook":"","scenes":[{"time":"0-3s","shot_id":"S1","visual":"","on_screen_text":"","voiceover":""}],"music":"","edit_notes":"","master_file":""}],"poster_briefs":[{"title":"","headline":"","subheadline":"","visual_direction":"","size":""}],"creator_tips":[""]}',
@@ -64,12 +64,17 @@ function jsonOf(x) { return JSON.stringify(x, null, 1); }
 // ctx: {profile, res:{research,plan,content:{date:...},ads}, metrics, decisions, filmed, notes, bigBudgetRM}
 var PROMPTS = {
   ideas: function (c) {
-    var p = c.profile, data = metaText(c.meta, 30), r = c.res.ideas;
-    var sys = "You are the Content Ideas agent. You study real Instagram posts (our own account, competitor accounts and hashtags, fetched through the Meta Graph API) and turn what is working into fresh, original content ideas for this business. Find the patterns behind the best posts (format, hook style, topic, length, caption style, posting time) and cite the post or account each pattern comes from. Never copy a competitor's post: adapt the idea to our brand, audience and USP. Each idea must be filmable by one content creator with a phone. If no Instagram data is provided, say so in the summary and base the ideas on the profile, marking them as unverified. " + langRule(p.language);
+    var p = c.profile, data = metaText(c.meta, 30), r = c.res.ideas, q = c.ideaQ || {};
+    var plats = (q.plats && q.plats.length ? q.plats : ["TikTok", "Instagram"]).join(" and ");
+    var kws = String(q.kw || "").split(",").map(function (x) { return x.trim(); }).filter(function (x) { return x && !SENSITIVE_RE.test(x); });
+    var sys = "You are the Content Ideas agent. Your job is only to find inspiration: what is trending right now on " + plats + " in Malaysia that this business could adapt. Use web search (if your tool has it) to find this week's trending formats, hashtags, sounds/songs, challenges and viral video styles on " + plats + " (for example TikTok Creative Center, TikTok/Instagram newsroom posts, Malaysian marketing and news sites), focusing on what students aged 16-20 and their parents watch. Cite the source (site name or URL) for every trend; if you cannot browse, say so in the summary and mark items as unverified. Use the team's own notes and any Instagram data as extra evidence. Never copy someone else's video: take the pattern (format, hook style, pacing, sound) and turn it into an original idea for our brand, audience and USP. Each idea must name its platform and be filmable by one content creator with a phone in under 45 minutes. " + langRule(p.language);
     var user = [
       "Today: " + todayISO(),
       "Business profile:\n" + profileText(p),
-      "Instagram data:\n" + (data || "None fetched yet."),
+      "Platforms to search: " + plats,
+      "Keywords / hashtags the team is interested in: " + (kws.length ? kws.join(", ") : "none - choose relevant ones yourself"),
+      "Ideas the team found while browsing (links, hooks, sounds):\n" + (String(c.ideaNotes || "").trim() || "None"),
+      "Instagram data (optional, Meta Graph API):\n" + (data || "None"),
       "Previous ideas (do not repeat):\n" + (r && r.data ? (r.data.ideas || []).map(function (x) { return "- " + x.title; }).join("\n") : "None"),
       "Give 8-10 ideas across " + ((p.platforms || []).join(", ") || "TikTok, Instagram, Facebook") + "."
     ].join("\n\n");

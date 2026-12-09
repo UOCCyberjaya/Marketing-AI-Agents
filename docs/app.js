@@ -601,7 +601,7 @@ function bindAiLinks(root, id, getPrompt) {
 
 // ===== AI Marketing =====
 var AGENTS = { ideas: { step: "00", ic: "💡" }, research: { step: "01", ic: "🔎" }, plan: { step: "02", ic: "🗺️" }, content: { step: "03", ic: "✍️" }, ads: { step: "05", ic: "📣" } };
-function ctx() { var p = P(); return { profile: p, res: cget("mk_res", {}), metrics: cget("mk_metrics", []), decisions: cget("mk_dec", []), filmed: cget("mk_filmed", {}), notes: cget("mk_cnotes", {}), meta: cget("mk_ideas", null), bigBudgetRM: p.bigBudgetRM, date: cDate || today() }; }
+function ctx() { var p = P(); return { profile: p, res: cget("mk_res", {}), metrics: cget("mk_metrics", []), decisions: cget("mk_dec", []), filmed: cget("mk_filmed", {}), notes: cget("mk_cnotes", {}), meta: cget("mk_ideas", null), ideaQ: ideaQ(), ideaNotes: cget("mk_idea_notes", ""), bigBudgetRM: p.bigBudgetRM, date: cDate || today() }; }
 function renderFlow() {
   var R = cget("mk_res", {}), pend = pendingCount();
   var node = function (id, step, human, done, extra) {
@@ -655,8 +655,8 @@ function renderAgent() {
   }
   if (agent === "ideas") {
     var anc = $("#main .ai-go");
-    if (anc) anc.insertAdjacentHTML("beforebegin", metaPanelHtml()); else $("#main .page-head").insertAdjacentHTML("afterend", metaPanelHtml());
-    bindMetaIdeas();
+    if (anc) anc.insertAdjacentHTML("beforebegin", ideaPanelHtml()); else $("#main .page-head").insertAdjacentHTML("afterend", ideaPanelHtml());
+    bindIdeas();
   } else if ((agent === "research" || agent === "content") && c.meta && c.meta.items && c.meta.items.length) {
     $("#main .page-head").insertAdjacentHTML("afterend", '<div class="panel notice small">' + t("meta_in_prompt", { n: c.meta.items.length, d: fmtTime(c.meta.fetchedAt) }) + ' <a href="#ideas" data-go="ideas"><b>' + t("nav_ideas") + "</b></a></div>");
   }
@@ -675,7 +675,7 @@ function renderAgent() {
 var META_F = "all";
 function metaQ() {
   var d = (window.APP_CONFIG && APP_CONFIG.profile) || {};
-  return Object.assign({ tags: (d.metaTags || ["universitycyberjaya", "sambungbelajar", "kolejswasta"]).join(", "), rivals: (d.metaRivals || []).join(", "), own: true }, cget("mk_meta_q", {}));
+  return Object.assign({ tags: (d.metaTags || ["sambungbelajar", "kehidupanpelajar", "tipspelajar"]).join(", "), rivals: (d.metaRivals || []).join(", ") }, cget("mk_meta_q", {}));
 }
 function igUrl(u) { return /^https:\/\/(www\.)?instagram\.com\//.test(String(u || "")) ? u : ""; }
 function metaPanelHtml() {
@@ -688,28 +688,64 @@ function metaPanelHtml() {
   var res = !m ? '<div class="empty small">' + t("meta_none") + "</div>" :
     ((m.errors || []).length ? '<div class="panel warn small"><b>' + t("meta_errs") + '</b><ul class="bul">' + m.errors.map(function (e) { return "<li>" + esc((e.src === "tag" ? "#" : e.src === "rival" ? "@" : "") + e.key) + ": " + esc(e.error) + "</li>"; }).join("") + "</ul></div>" : "") +
     ((m.accounts || []).length ? '<div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("meta_account") + "</th><th>" + t("meta_followers") + "</th><th>" + t("meta_posts") + "</th><th>" + t("meta_avg") + "</th></tr></thead><tbody>" + m.accounts.map(function (a) { return "<tr><td><b>@" + esc(a.username) + "</b>" + (a.name ? ' <span class="muted small">' + esc(a.name) + "</span>" : "") + "</td><td>" + Number(a.followers).toLocaleString() + "</td><td>" + Number(a.posts).toLocaleString() + "</td><td>" + Number(a.avgEng).toLocaleString() + "</td></tr>"; }).join("") + "</tbody></table></div>" : "") +
-    '<div class="row wrap ig-filter">' + ["all", "own", "tag", "rival"].map(function (k) { return '<button class="btn sm' + (META_F === k ? " primary" : "") + '" data-mf="' + k + '">' + t(k === "all" ? "meta_all" : "meta_src_" + k) + " (" + cnt(k) + ")</button>"; }).join("") + "</div>" +
+    '<div class="row wrap ig-filter">' + ["all", "tag", "rival"].map(function (k) { return '<button class="btn sm' + (META_F === k ? " primary" : "") + '" data-mf="' + k + '">' + t(k === "all" ? "meta_all" : "meta_src_" + k) + " (" + cnt(k) + ")</button>"; }).join("") + "</div>" +
     (hidden ? '<div class="small muted" style="margin:6px 0">🛡️ ' + t("meta_hidden", { n: hidden }) + "</div>" : "") +
     '<div class="ig-grid">' + shown.map(function (x) {
       var u = igUrl(x.url);
       return '<div class="ig-card"><div class="ig-top"><span class="chip ig-' + esc(x.src) + '">' + esc(srcLab(x)) + '</span><span class="small muted">' + (ic[x.type] || "📄") + " " + esc(String(x.ts).slice(0, 10)) + '</span></div><div class="ig-cap">' + esc(String(x.caption || "").slice(0, 260)) + '</div><div class="ig-stats">❤ ' + (x.likes == null ? t("meta_likes_hidden") : Number(x.likes).toLocaleString()) + " · 💬 " + Number(x.comments).toLocaleString() + "</div>" + (u ? '<a class="small" href="' + esc(u) + '" target="_blank" rel="noopener">' + t("meta_open") + " ↗</a>" : "") + "</div>";
     }).join("") + "</div>";
-  return '<div class="panel step-panel" id="metaIdeas"><div class="head"><h2>📡 ' + t("meta_data") + "</h2>" + (m ? '<span class="chip ok">' + t("meta_got", { n: items.length }) + " · " + fmtTime(m.fetchedAt) + (m.cached ? " · " + t("meta_cached") : "") + "</span>" : "") + "</div>" +
+  return '<details class="meta-adv" id="metaIdeas"' + (m ? " open" : "") + '><summary><b>📡 ' + t("meta_data") + "</b>" + (m ? ' <span class="chip ok">' + t("meta_got", { n: items.length }) + " · " + fmtTime(m.fetchedAt) + (m.cached ? " · " + t("meta_cached") : "") + "</span>" : "") + "</summary>" +
     '<div class="small muted" style="margin-bottom:10px">' + t("meta_data_desc") + "</div>" +
     (!aiUrl() ? '<div class="panel warn small">' + t("meta_no_url") + "</div>" : "") +
     '<div class="grid2"><label class="f"><span>' + t("meta_tags") + '</span><input id="mqTags" value="' + esc(q.tags) + '" placeholder="universitycyberjaya, sambungbelajar"></label><label class="f"><span>' + t("meta_rivals") + '</span><input id="mqRivals" value="' + esc(q.rivals) + '" placeholder="' + esc(t("meta_rivals_ph")) + '"></label></div>' +
-    '<label class="chk"><input type="checkbox" id="mqOwn"' + (q.own ? " checked" : "") + "> " + t("meta_own") + "</label>" +
-    '<div class="row wrap" style="margin:10px 0"><button class="btn primary" id="mqGo"' + (aiUrl() ? "" : " disabled") + ">🔍 " + t("meta_go") + '</button><button class="btn" id="mqFresh"' + (aiUrl() ? "" : " disabled") + ">↻ " + t("meta_fresh") + "</button></div>" + res + "</div>";
+    '<div class="row wrap" style="margin:10px 0"><button class="btn primary" id="mqGo"' + (aiUrl() ? "" : " disabled") + ">🔍 " + t("meta_go") + '</button><button class="btn" id="mqFresh"' + (aiUrl() ? "" : " disabled") + ">↻ " + t("meta_fresh") + "</button></div>" + res + "</details>";
+}
+// Kata kunci & platform untuk cari idea (disimpan dalam pelayar ini)
+function ideaQ() { return Object.assign({ kw: "sambung belajar, kehidupan universiti, tips pelajar, pov pelajar, open day", plats: ["TikTok", "Instagram"] }, cget("mk_idea_q", {})); }
+function ideaLinksHtml(q) {
+  var kws = String(q.kw || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10);
+  var blocked = kws.filter(function (k) { return SENSITIVE_RE.test(k); }); kws = kws.filter(function (k) { return !SENSITIVE_RE.test(k); });
+  var tt = q.plats.indexOf("TikTok") >= 0, ig = q.plats.indexOf("Instagram") >= 0;
+  var a = function (href, lab, cls) { return '<a class="btn sm ' + cls + '" href="' + esc(href) + '" target="_blank" rel="noopener">' + lab + " ↗</a>"; };
+  var tag = function (k) { return k.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, ""); };
+  return (kws.length ? kws.map(function (k) {
+    var h = tag(k), e = encodeURIComponent(k);
+    return '<div class="idea-row"><b class="idea-kw">' + esc(k) + "</b>" +
+      (tt ? a("https://www.tiktok.com/search?q=" + e, "TikTok " + t("idea_search"), "tt") + (h ? a("https://www.tiktok.com/tag/" + encodeURIComponent(h), "TikTok #" + esc(h), "tt") : "") : "") +
+      (ig ? (h ? a("https://www.instagram.com/explore/tags/" + encodeURIComponent(h) + "/", "IG #" + esc(h), "ig") : "") + a("https://www.instagram.com/explore/search/keyword/?q=" + e, "IG " + t("idea_search"), "ig") : "") + "</div>";
+  }).join("") : '<div class="small muted">' + t("idea_kw_empty") + "</div>") +
+  (blocked.length ? '<div class="small muted" style="margin-top:6px">🛡️ ' + t("idea_kw_blocked", { k: blocked.join(", ") }) + "</div>" : "") +
+  (tt ? '<div class="idea-row cc"><b class="idea-kw">' + t("idea_cc") + "</b>" + a("https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en", t("idea_cc_tags"), "tt") + a("https://ads.tiktok.com/business/creativecenter/inspiration/popular/music/pc/en", t("idea_cc_music"), "tt") + a("https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en", t("idea_cc_ads"), "tt") + "</div>" : "");
+}
+function ideaPanelHtml() {
+  var q = ideaQ();
+  return '<div class="panel step-panel" id="ideaFind"><div class="head"><h2>🔎 ' + t("idea_find") + "</h2></div>" +
+    '<div class="small muted" style="margin-bottom:10px">' + t("idea_find_desc") + "</div>" +
+    '<div class="grid2"><label class="f"><span>' + t("idea_kw") + '</span><input id="idKw" value="' + esc(q.kw) + '"></label>' +
+    '<div class="f"><span>' + t("idea_plat") + '</span><div class="row wrap">' + ["TikTok", "Instagram"].map(function (p) { return '<label class="chk"><input type="checkbox" data-plat="' + p + '"' + (q.plats.indexOf(p) >= 0 ? " checked" : "") + "> " + p + "</label>"; }).join("") + "</div></div></div>" +
+    '<div class="small" style="margin:8px 0 4px"><b>' + t("idea_links") + '</b></div><div id="idLinks">' + ideaLinksHtml(q) + "</div>" +
+    '<label class="f" style="margin-top:12px"><span>' + t("idea_notes") + '</span><textarea id="idNotes" rows="4" placeholder="' + esc(t("idea_notes_ph")) + '">' + esc(cget("mk_idea_notes", "")) + "</textarea></label>" +
+    '<div class="small muted">' + t("idea_notes_hint") + "</div>" + metaPanelHtml() + "</div>";
+}
+function bindIdeas() {
+  var refresh = function () { var pr = $("#prompt"); if (pr) pr.value = PROMPTS.ideas(ctx()); };
+  var saveQ = function () {
+    var q = { kw: $("#idKw").value, plats: $$("[data-plat]").filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-plat"); }) };
+    cset("mk_idea_q", q); $("#idLinks").innerHTML = ideaLinksHtml(q); refresh();
+  };
+  $("#idKw").oninput = saveQ; $$("[data-plat]").forEach(function (c) { c.onchange = saveQ; });
+  $("#idNotes").oninput = function () { cset("mk_idea_notes", $("#idNotes").value); refresh(); };
+  bindMetaIdeas();
 }
 function bindMetaIdeas() {
   var box = $("#metaIdeas"); if (!box) return;
   $$("[data-mf]", box).forEach(function (b) { b.onclick = function () { META_F = b.getAttribute("data-mf"); render(); }; });
   var list = function (v, max) { return String(v || "").split(/[,\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, max); };
   var go = function (fresh) {
-    var q = { tags: $("#mqTags").value, rivals: $("#mqRivals").value, own: $("#mqOwn").checked };
+    var q = { tags: $("#mqTags").value, rivals: $("#mqRivals").value };
     cset("mk_meta_q", q);
     var b = $(fresh ? "#mqFresh" : "#mqGo"), label = b.textContent; b.disabled = true; b.textContent = "⏳ " + t("meta_busy");
-    aiCall({ aiAction: "metaIdeas", tags: list(q.tags, 5), rivals: list(q.rivals, 6), own: q.own, fresh: !!fresh }, function (j) {
+    aiCall({ aiAction: "metaIdeas", tags: list(q.tags, 5), rivals: list(q.rivals, 6), own: false, fresh: !!fresh }, function (j) {
       if (document.body.contains(b)) { b.disabled = false; b.textContent = label; }
       if (!j) return;
       cset("mk_ideas", j.data); META_F = "all"; toast(t("meta_got", { n: (j.data.items || []).length })); render();

@@ -4,7 +4,30 @@
 "use strict";
 window.AI_EXAMPLES = {
   ideas: {
-    "summary": "Contoh berdasarkan data Instagram 7 hari lepas (akaun kita, 2 akaun pesaing dan hashtag #sambungbelajar). Video pendek yang menunjukkan kehidupan pelajar sebenar dan post soal-jawab mendapat interaksi paling tinggi; post poster bertulis banyak mendapat interaksi paling rendah.",
+    "summary": "Contoh: AI mencari trend TikTok dan Instagram minggu ini di web, ditambah nota pasukan. Vlog kehidupan pelajar dan soal-jawab ringkas paling sesuai untuk lepasan sekolah; poster bertulis banyak kurang berkesan.",
+    "trending": [
+      {
+        "platform": "TikTok",
+        "type": "Format",
+        "name": "POV hari pertama di universiti",
+        "why_relevant": "Lepasan sekolah suka melihat gambaran sebenar kehidupan kampus sebelum memilih",
+        "source": "TikTok Creative Center (contoh)"
+      },
+      {
+        "platform": "TikTok",
+        "type": "Lagu",
+        "name": "Lagu santai trending minggu ini (semak Creative Center)",
+        "why_relevant": "Sesuai untuk vlog kampus tanpa dialog",
+        "source": "TikTok Creative Center > Lagu trending (contoh)"
+      },
+      {
+        "platform": "Instagram",
+        "type": "Format",
+        "name": "Carousel tip 'simpan untuk nanti'",
+        "why_relevant": "Ibu bapa dan pelajar menyimpan post panduan untuk rujukan",
+        "source": "Instagram Reels/Explore (contoh)"
+      }
+    ],
     "patterns": [
       {
         "pattern": "Vlog 'sehari sebagai pelajar' 20-35 saat",
