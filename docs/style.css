@@ -281,3 +281,7 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .hero-ph.has .cam { opacity: 0; } .hero-ph.has:hover .cam, .hero-ph.has:focus-within .cam { opacity: 1; }
 .hero-ph:hover .cam { transform: translateX(-50%) scale(1.05); }
 @media (max-width: 600px) { .hero-ph { width: 116px; height: 116px; } .hero-ph .ini { font-size: 38px; } }
+
+/* v3.3: senarai nama log masuk (select) - jelas di telefon & laptop; 16px elak zoom iPhone */
+#loginWho, #loginPw { font-size: 16px; min-height: 48px; }
+#loginWho { appearance: auto; background: #fff; cursor: pointer; color: var(--text); }

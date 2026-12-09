@@ -321,8 +321,8 @@ function showLogin() {
   $("#app").hidden = true; var L = $("#login"); L.hidden = false; var STAFF = staffList();
   L.innerHTML = '<div class="login-card"><div class="login-logo">' + logoHtml("xl") + '</div><h1>Marketing Flow · AI Agents</h1><div class="login-sub"><span>Corporate Marketing, Sponsorship &amp; School</span><span>University of Cyberjaya</span></div>' +
     '<div class="langsw center" role="group"><button data-lang="ms" class="' + (LANG === "ms" ? "on" : "") + '">BM</button><button data-lang="en" class="' + (LANG === "en" ? "on" : "") + '">EN</button></div>' +
-    '<form id="loginF"><label class="f"><span>' + t("login_pick") + '</span><input type="text" id="loginWho" list="staffList" placeholder="' + esc(t("login_ph")) + '" autocomplete="username" required autofocus></label>' +
-    '<datalist id="staffList">' + STAFF.map(function (s) { return '<option value="' + esc(s.name) + '">' + esc(s.id) + "</option>"; }).join("") + "</datalist>" +
+    '<form id="loginF"><label class="f"><span>' + t("login_pick") + '</span><select id="loginWho" autocomplete="username" required><option value="">' + esc(t("login_ph")) + '</option>' + STAFF.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === localStorage.getItem("mk_last") ? " selected" : "") + ">" + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
+    
     '<label class="f"><span>' + t("password") + '</span><input type="password" id="loginPw" autocomplete="current-password" required></label>' +
     '<button class="btn primary" type="submit" style="width:100%;min-height:46px">' + t("login") + '</button></form></div>';
   $("#loginF").onsubmit = function (e) {
@@ -336,7 +336,7 @@ function showLogin() {
     btn.disabled = true; btn.textContent = t("checking");
     phA(hit.id, pw).then(function (hh) {
       if (hh !== expectedHash(hit)) return fail();
-      cset("mk_fail", { n: 0, until: 0 }); SESSION_PW = pw; localStorage.setItem("mk_user", hit.id); L.hidden = true; $("#app").hidden = false; go("home"); loadPhotos();
+      cset("mk_fail", { n: 0, until: 0 }); SESSION_PW = pw; localStorage.setItem("mk_user", hit.id); localStorage.setItem("mk_last", hit.id); L.hidden = true; $("#app").hidden = false; go("home"); loadPhotos();
       if (pw === DEFAULT_PW) setTimeout(function () { changePwModal(true); }, 400);
     }).catch(fail);
   };
