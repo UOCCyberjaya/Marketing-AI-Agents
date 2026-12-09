@@ -456,7 +456,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(116, 72, 194
 .ut b { color: #fff; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ut small { color: rgba(255, 255, 255, .55); font-size: 11.5px; }
 .ulo { width: 34px; height: 34px; border-radius: 10px !important; display: grid; place-items: center; color: rgba(255, 255, 255, .65) !important; font-size: 18px; }
 .ulo:hover { background: rgba(255, 255, 255, .1) !important; color: #fff !important; }
-/* v5.1: desktop sidebar is pinned open (was a hover rail); close with the X button, reopen with the menu button */
+/* v5.2: collapsed-rail user card rules live in the v5.2 sidebar block at the end */
 
 /* ---------- kad sambutan (hero) ---------- */
 .hero { border-radius: 30px; padding: 28px clamp(20px, 2.6vw, 36px); background: var(--grad-hero); box-shadow: 0 24px 48px -20px rgba(91, 47, 166, .55); }
@@ -622,14 +622,16 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(116, 72, 194
 @media (max-width: 600px) { .ai-go-ic { display: none; } }
 @media (max-width: 899px) { .side { width: 288px; } }
 
-/* v5.1 pinned sidebar (desktop >= 900px): always full width with labels, content shifts right */
+/* v5.2 desktop sidebar (>= 900px): slim icon rail; opens when the mouse is over it or it is clicked (.peek),
+   closes by itself when the cursor leaves. It slides over the content, so the page does not jump. */
 @media (min-width: 900px) {
-  :root { --rail: var(--wide); }
-  .side { width: var(--wide); transition-delay: 0s; }
-  .side .brandtxt, .side #menuClose, .side .nav-i .lb, .side .grp span, .side .side-foot, .side .has-sub > .nav-i::after { opacity: 1; }
-  .side .grp::before { display: none; }
+  .side.peek { width: var(--wide); transition-delay: 0s; }
+  .side.peek .brandtxt, .side.peek #menuClose, .side.peek .nav-i .lb, .side.peek .grp span, .side.peek .side-foot { opacity: 1; }
+  .side.peek .grp::before { display: none; }
+  .side:not(:hover):not(.peek):not(:has(:focus-visible)) .ucard { padding: 6px 4px; background: transparent; border-color: transparent; }
+  .side:not(:hover):not(.peek):not(:has(:focus-visible)) .ut, .side:not(:hover):not(.peek):not(:has(:focus-visible)) .ulo { display: none; }
 }
-/* with the pinned sidebar the content is ~250px narrower: wrap the weekly-flow steps instead of a hidden-scrollbar strip */
+/* medium screens: wrap the weekly-flow steps instead of a hidden-scrollbar strip */
 @media (min-width: 900px) and (max-width: 1200px) {
   .wf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); overflow: visible; margin: 0; padding: 0; }
   .wf-step { flex: none; }

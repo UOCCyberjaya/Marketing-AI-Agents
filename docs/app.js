@@ -348,6 +348,16 @@ function fromHash() { var h = location.hash.replace(/^#/, "").split("/"); if (h[
 window.addEventListener("popstate", function () { fromHash(); render(); });
 
 // ---------- menu: buka bila hover, boleh ditutup ----------
+// Desktop: menu sisi ialah rel ikon. Buka bila tetikus di atasnya (CSS :hover) atau bila diklik/disentuh (.peek);
+// tutup sendiri bila kursor keluar, bila klik di luar, atau selepas pilih halaman.
+function sidePeek(on) { var s = document.getElementById("side"); if (s) s.classList.toggle("peek", !!on); }
+(function () {
+  var s = document.getElementById("side"); if (!s) return;
+  var desk = function () { return !window.matchMedia("(max-width: 899px)").matches; };
+  s.addEventListener("pointerdown", function (e) { if (desk() && !e.target.closest("[data-go],#menuClose,[data-logout],[data-uc]")) sidePeek(true); });
+  s.addEventListener("mouseleave", function () { sidePeek(false); });
+  document.addEventListener("pointerdown", function (e) { if (!e.target.closest("#side")) sidePeek(false); });
+})();
 function menuClosed() { return document.body.classList.contains("menu-closed"); }
 function toggleMenu() {
   if (window.matchMedia("(max-width: 899px)").matches) { document.body.classList.toggle("menu-open"); return; }
@@ -362,7 +372,7 @@ document.addEventListener("click", function (e) {
   var T = e.target;
   if (T.closest("[data-close]") || T.classList.contains("modal-bg")) closeModal();
   var c = T.closest("[data-copy]"); if (c) copy(c.getAttribute("data-copy"));
-  var g = T.closest("[data-go]"); if (g) { e.preventDefault(); closeModal(); go(g.getAttribute("data-go"), g.getAttribute("data-sub")); }
+  var g = T.closest("[data-go]"); if (g) { e.preventDefault(); closeModal(); if (g.closest("#side")) sidePeek(false); go(g.getAttribute("data-go"), g.getAttribute("data-sub")); }
   var pk = T.closest("[data-pick]"); if (pk && canEdit()) pickTerpilih(pk.getAttribute("data-pick"));
   var lg = T.closest("[data-lang]"); if (lg) setLang(lg.getAttribute("data-lang"));
   if (T.closest("#menuBtn") || T.closest("#tabMore")) toggleMenu();
