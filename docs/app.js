@@ -76,7 +76,9 @@ var sha256hex = (function () {
   };
 })();
 function ph(id, pw) { var h = sha256hex("uoc-mf|" + String(id).toLowerCase() + "|" + pw); for (var i = 0; i < 2000; i++) h = sha256hex(h + "|" + pw); return h; }
-var SESSION_PW = "";
+var SESSION_PW = (function () { try { var o = JSON.parse(sessionStorage.getItem("mk_spw") || "null"); return o && o.u === localStorage.getItem("mk_user") ? o.p : ""; } catch (e) { return ""; } })();
+// simpan / buang kata laluan sesi (hanya untuk tab ini; dibuang bila tab ditutup atau log keluar)
+function setSessPw(pw) { SESSION_PW=pw||""; try { if (pw) sessionStorage.setItem("mk_spw", JSON.stringify({ u: localStorage.getItem("mk_user"), p: pw })); else sessionStorage.removeItem("mk_spw"); } catch (e) {} }
 function aiUrl() { var c = cfgGet(); return c.aiUrl || (window.APP_CONFIG || {}).aiUrl || ""; }
 function phA(id, pw) {
   var sub = window.crypto && window.crypto.subtle; if (!sub || !window.TextEncoder) return new Promise(function (res) { setTimeout(function () { res(ph(id, pw)); }, 0); });
@@ -105,8 +107,7 @@ function photoOf(u) { if (!u) return ""; var p = cget("mk_photos", {})[u.id]; re
 // Ambil thumbnail semua staf dari proksi (cache dalam localStorage); lukis semula jika berubah.
 function loadPhotos() {
   if (!aiUrl()) return;
-  fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ aiAction: "photos" }) })
-    .then(function (r) { return r.json(); })
+  px({ aiAction: "photos" }, { retry: true, timeout: 25000, silent: true })
     .then(function (j) {
       if (!j.ok || !j.data) return;
       var old = JSON.stringify(cget("mk_photos", {})), nu = JSON.stringify(j.data);
@@ -306,8 +307,8 @@ function changePwModal(forced) {
       if (d.n !== d.m) return toast(t("pw_mismatch"), true);
       Promise.all([phA(u.id, d.c), phA(u.id, d.n)]).then(function (r) {
         if (r[0] !== expectedHash(u)) return toast(t("cur_pw_wrong"), true);
-        var o = cget("mk_pw", {}); o[u.id] = { h: r[1], base: u.ph }; cset("mk_pw", o); SESSION_PW = d.n; closeModal(); toast(t("pw_changed"));
-        if (aiUrl()) fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ aiAction: "pwSet", id: u.id, pw: d.c, npw: d.n }) }).catch(function () {});
+        var o = cget("mk_pw", {}); o[u.id] = { h: r[1], base: u.ph }; cset("mk_pw", o); setSessPw(d.n); closeModal(); toast(t("pw_changed"));
+        if (aiUrl()) px({ aiAction: "pwSet", id: u.id, pw: d.c, npw: d.n }, { silent: true, retry: true }).catch(function () {});
       });
     };
   });
@@ -341,7 +342,7 @@ function showLogin() {
     btn.disabled = true; btn.textContent = t("checking");
     phA(hit.id, pw).then(function (hh) {
       if (hh !== expectedHash(hit)) return fail();
-      cset("mk_fail", { n: 0, until: 0 }); SESSION_PW = pw; localStorage.setItem("mk_user", hit.id); localStorage.setItem("mk_last", hit.id); L.hidden = true; $("#app").hidden = false; go("home"); loadPhotos();
+      cset("mk_fail", { n: 0, until: 0 }); localStorage.setItem("mk_user", hit.id); setSessPw(pw); localStorage.setItem("mk_last", hit.id); L.hidden = true; $("#app").hidden = false; go("home"); loadPhotos();
       if (pw === DEFAULT_PW) setTimeout(function () { changePwModal(true); }, 400);
     }).catch(fail);
   };
@@ -353,6 +354,22 @@ function loginPopup(msg) {
     ok.onclick = function () { closeModal(); var p = $("#loginPw"); if (p) p.focus(); };
   });
 }
+// ---------- panggilan proksi Apps Script: had masa, cuba semula sekali (bacaan sahaja), bar sibuk ----------
+var BUSY = 0;
+function busy(d) { BUSY = Math.max(0, BUSY + d); var b = $("#busyBar"); if (b) b.hidden = BUSY === 0; }
+function px(payload, opt) {
+  opt = opt || {};
+  var tries = opt.retry ? 2 : 1, ms = opt.timeout || 45000;
+  var once = function (n) {
+    var ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, ms);
+    return fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(tm); return r.json(); })
+      .catch(function (e) { clearTimeout(tm); if (n < tries) return new Promise(function (res) { setTimeout(res, 700); }).then(function () { return once(n + 1); }); throw e; });
+  };
+  if (!opt.silent) busy(1);
+  return once(1).then(function (j) { if (!opt.silent) busy(-1); return j; }, function (e) { if (!opt.silent) busy(-1); throw e; });
+}
+function netErr(e) { return t(e && e.name === "AbortError" ? "net_slow" : "net_fail"); }
 // Minta kata laluan sekali setiap sesi (untuk proksi AI); cb(pw).
 function withPw(cb) {
   if (SESSION_PW) return cb(SESSION_PW);
@@ -365,21 +382,23 @@ function withPw(cb) {
 // Panggil proksi AI (Apps Script) dengan id + kata laluan staf. Jawapan: {ok, data|text, error}.
 function aiCall(payload, cb, quiet) {
   var u = me(); if (!u || !aiUrl()) return;
+  var ae = document.activeElement, btn = ae && ae.tagName === "BUTTON" && !ae.closest(".modal") ? ae : null;
   withPw(function (pw) {
-    fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ id: u.id, pw: pw }, payload)) })
-      .then(function (r) { return r.json(); })
-      .then(function (j) { if (!j.ok) { if (/kata laluan/i.test(j.error || "")) SESSION_PW = ""; if (!quiet) toast(j.error || t("ai_fail"), true); return cb(null, j.error); } SESSION_PW = pw; cb(j); })
-      .catch(function () { if (!quiet) toast(t("ai_fail"), true); cb(null, "network"); });
+    if (btn) { btn.disabled = true; btn.classList.add("is-busy"); }
+    var done = function () { if (btn) { btn.disabled = false; btn.classList.remove("is-busy"); } };
+    var read = /^(status|metaStatus|photos|photoFull|metaIdeas)$/.test(payload.aiAction || "");
+    px(Object.assign({ id: u.id, pw: pw }, payload), { retry: read, timeout: payload.aiAction === "photoSet" ? 120000 : 45000, silent: quiet && read })
+      .then(function (j) { done(); if (!j.ok) { if (/kata laluan/i.test(j.error || "")) setSessPw(""); if (!quiet) toast(j.error || t("ai_fail"), true); return cb(null, j.error); } setSessPw(pw); cb(j); })
+      .catch(function (e) { done(); if (!quiet) toast(netErr(e), true); cb(null, "network"); });
   });
 }
 function aiRun(prompt, done) {
   var u = me(); if (!u) return;
   var go = function (pw) {
     toast(t("ai_running")); var btn = $("#aiRun"); if (btn) btn.disabled = true;
-    fetch(aiUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ id: u.id, pw: pw, prompt: prompt }) })
-      .then(function (r) { return r.json(); })
-      .then(function (j) { if (btn) btn.disabled = false; if (!j.ok) { if (/kata laluan/.test(j.error || "")) SESSION_PW = ""; return toast(j.error || t("ai_fail"), true); } SESSION_PW = pw; done(j.text); })
-      .catch(function () { if (btn) btn.disabled = false; toast(t("ai_fail"), true); });
+    px({ id: u.id, pw: pw, prompt: prompt }, { timeout: 330000 })
+      .then(function (j) { if (btn) btn.disabled = false; if (!j.ok) { if (/kata laluan/.test(j.error || "")) setSessPw(""); return toast(j.error || t("ai_fail"), true); } setSessPw(pw); done(j.text); })
+      .catch(function (e) { if (btn) btn.disabled = false; toast(netErr(e), true); });
   };
   if (SESSION_PW) return go(SESSION_PW);
   openModal('<div class="head"><h2>⚡ ' + t("ai_run") + '</h2></div><label class="f"><span>' + t("password") + '</span><input type="password" id="aiPw" autocomplete="current-password"></label><div class="small muted">' + t("ai_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="aiGo">' + t("ai_run") + '</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
@@ -399,7 +418,7 @@ function doInstall() {
   var ios = isIOS();
   openModal('<div class="head"><h2>📲 ' + t("install_title") + '</h2></div><div class="install-how"><img src="icons/icon-192.png" alt="" class="install-ic"><ol class="how">' + (ios ? [1, 2, 3] : [1, 2, 3]).map(function (i) { return "<li>" + t((ios ? "install_ios_" : "install_and_") + i) + "</li>"; }).join("") + '</ol></div><div class="small muted">' + t(ios ? "install_ios_note" : "install_and_note") + '</div><div class="row" style="margin-top:14px"><button class="btn primary" data-close>OK</button></div>');
 }
-function logout() { closeModal(); localStorage.removeItem("mk_user"); document.body.classList.remove("menu-open"); showLogin(); }
+function logout() { closeModal(); setSessPw(""); localStorage.removeItem("mk_user"); document.body.classList.remove("menu-open"); showLogin(); }
 
 // ---------- render ----------
 function render() {
@@ -916,12 +935,13 @@ function renderSettings() {
 function bindAiPanel() {
   var stat = $("#aiStat"); if (!stat) return;
   var show = function (d) {
-    if (!d) return;
+    if (!d) return; cset("mk_st_ai", d);
     stat.className = "chip " + (d.hasKey ? "ok" : "warn");
     stat.textContent = d.hasKey ? t("ai_key_on") + " · " + d.keyHint : t("ai_key_off");
     if (d.model) $("#aiModelIn").value = d.model;
   };
   var check = function (quiet) { if (!aiUrl()) { stat.textContent = t("ai_no_url"); return; } aiCall({ aiAction: "status" }, function (j) { if (j) show(j.data); }, quiet); };
+  show(cget("mk_st_ai", null));
   if (SESSION_PW) check(true);
   $("#aiCheck").onclick = function () { check(false); };
   $("#aiKeySave").onclick = function () {
@@ -936,7 +956,7 @@ function bindAiPanel() {
 function bindMetaPanel() {
   var stat = $("#metaStat"); if (!stat) return;
   var show = function (d) {
-    if (!d) return;
+    if (!d) return; cset("mk_st_meta", d);
     var a = d.acct || {};
     stat.className = "chip " + (d.hasToken ? "ok" : "warn");
     stat.textContent = d.hasToken ? t("meta_on") + (a.igUser ? " · @" + a.igUser + " (" + Number(a.followers || 0).toLocaleString() + ")" : "") : t("meta_off");
@@ -944,6 +964,7 @@ function bindMetaPanel() {
     if (a.igId) $("#metaIg").placeholder = a.igId;
   };
   var check = function (quiet) { if (!aiUrl()) { stat.textContent = t("ai_no_url"); return; } aiCall({ aiAction: "metaStatus" }, function (j) { if (j) show(j.data); }, quiet); };
+  show(cget("mk_st_meta", null));
   if (SESSION_PW) check(true);
   $("#metaCheck").onclick = function () { check(false); };
   $("#metaSave").onclick = function () {
@@ -987,6 +1008,16 @@ function boot() {
   if (!D) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>data.js</small></div>"; renderChrome(); return; }
   kinds.forEach(function (k) { SEED[k] = D[k] || []; });
   if (me()) { $("#app").hidden = false; render(); loadPhotos(); } else showLogin();
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(function () {});
+  if (!$("#busyBar")) document.body.insertAdjacentHTML("afterbegin", '<div id="busyBar" hidden></div>');
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+    // laman dibuka serta-merta dari cache; jika ada versi baharu di GitHub Pages, tawarkan muat semula
+    navigator.serviceWorker.addEventListener("message", function (e) {
+      if (!e.data || e.data.type !== "mf-update" || $("#updBar")) return;
+      document.body.insertAdjacentHTML("beforeend", '<div id="updBar" class="upd-bar" role="status">✨ ' + t("upd_ready") + ' <button class="btn sm primary" id="updGo">' + t("upd_reload") + '</button><button class="btn sm ghost" id="updX" aria-label="' + esc(t("cancel")) + '">✕</button></div>');
+      $("#updGo").onclick = function () { location.reload(); };
+      $("#updX").onclick = function () { var b = $("#updBar"); if (b) b.remove(); };
+    });
+  }
 }
 boot();

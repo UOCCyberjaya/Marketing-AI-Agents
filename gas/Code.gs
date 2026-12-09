@@ -928,8 +928,9 @@ function aiProxy_(b) {
   if (prompt.length > 60000) throw new Error("Prompt terlalu panjang");
   var used = aiUsed_(s.id);
   if (used >= aiLimit_()) throw new Error("Had harian " + aiLimit_() + " permintaan AI telah dicapai. Cuba esok.");
-  var opts = { system: "Follow the user's instructions exactly. When a JSON format is requested, reply with valid JSON only, no code fences.", user: prompt, maxTokens: 8000, model: aiModel_() };
-  if (/use web search/i.test(prompt)) opts.tools = [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }];
+  // effort medium: jawapan lebih pantas (kurang token berfikir) dengan kualiti yang mencukupi; model yang tidak menyokong effort akan cuba semula tanpanya
+  var opts = { system: "Follow the user's instructions exactly. When a JSON format is requested, reply with valid JSON only, no code fences.", user: prompt, maxTokens: 8000, model: aiModel_(), effort: "medium" };
+  if (/use web search/i.test(prompt)) opts.tools = [{ type: "web_search_20260209", name: "web_search", max_uses: 2 }];
   var res = claudeAsk_(opts);
   aiCount_(s.id, used + 1);
   return { ok: true, text: res.text, model: res.model, usage: res.usage };
@@ -946,26 +947,43 @@ function sha256hex_(s) {
 // Sama seperti app.js: h = sha256("uoc-mf|" + id.toLowerCase() + "|" + pw); ulang 2000 kali h = sha256(h + "|" + pw)
 function aiHash_(id, pw) { var h = sha256hex_("uoc-mf|" + String(id).toLowerCase() + "|" + pw); for (var i = 0; i < 2000; i++) h = sha256hex_(h + "|" + pw); return h; }
 function aiAuthKey_(id, pw) { return "AIAUTH_" + sha256hex_("k|" + id + "|" + pw).slice(0, 40); }
-function aiStaff_() {
-  var c = CacheService.getScriptCache(), hit = c.get("AI_STAFF");
+// Senarai staf dari config.js laman: cache 1 jam (kurangkan masa setiap panggilan); salinan dalam Properties jika laman tidak dapat dibaca.
+// fresh=true memaksa baca semula (cth. selepas Owner mengemas kini config.js dan staf baharu cuba log masuk).
+function aiStaff_(fresh) {
+  var c = CacheService.getScriptCache(), hit = !fresh && c.get("AI_STAFF");
   if (hit) return JSON.parse(hit);
-  var txt = UrlFetchApp.fetch(SITE_URL + "config.js?t=" + Date.now(), { muteHttpExceptions: true }).getContentText();
-  var m = txt.match(/APP_CONFIG\s*=\s*(\{[\s\S]*\})\s*;?\s*$/);
-  if (!m) throw new Error("config.js laman tidak dapat dibaca");
-  var list = (JSON.parse(m[1]).staff || []).map(function (s) { return { id: s.id, name: s.name, role: s.role || "staff", ph: s.ph }; });
-  c.put("AI_STAFF", JSON.stringify(list), 600);
+  var props = PropertiesService.getScriptProperties(), list;
+  try {
+    var txt = UrlFetchApp.fetch(SITE_URL + "config.js?t=" + Date.now(), { muteHttpExceptions: true }).getContentText();
+    var m = txt.match(/APP_CONFIG\s*=\s*(\{[\s\S]*\})\s*;?\s*$/);
+    if (!m) throw new Error("config.js laman tidak dapat dibaca");
+    list = (JSON.parse(m[1]).staff || []).map(function (s) { return { id: s.id, name: s.name, role: s.role || "staff", ph: s.ph }; });
+    props.setProperty("AI_STAFF_COPY", JSON.stringify(list));
+  } catch (e) {
+    var copy = props.getProperty("AI_STAFF_COPY"); if (!copy) throw e;
+    list = JSON.parse(copy);
+  }
+  c.put("AI_STAFF", JSON.stringify(list), 3600);
   return list;
 }
 function aiAuth_(id, pw) {
   id = String(id || "").trim(); pw = String(pw || "");
   if (!id || !pw) throw new Error("Kata laluan diperlukan");
-  var s = aiStaff_().filter(function (x) { return x.id.toLowerCase() === id.toLowerCase(); })[0];
-  if (!s || !s.ph) throw new Error("Staf tidak dikenali");
+  var find = function (list) { return list.filter(function (x) { return x.id.toLowerCase() === id.toLowerCase(); })[0]; };
+  var s = find(aiStaff_());
+  if (!s || !s.ph) { s = find(aiStaff_(true)); if (!s || !s.ph) throw new Error("Staf tidak dikenali"); } // staf baharu: baca semula config.js
   var cache = CacheService.getScriptCache(), ck = aiAuthKey_(s.id, pw);
   var ov = null; try { ov = JSON.parse(PropertiesService.getScriptProperties().getProperty("PWH_" + s.id) || "null"); } catch (e) {}
   var expected = ov && ov.base === s.ph ? ov.h : s.ph;
   if (cache.get(ck) !== expected) {
-    if (aiHash_(s.id, pw) !== expected) throw new Error("Kata laluan salah");
+    var h = aiHash_(s.id, pw);
+    if (h !== expected) {
+      // mungkin kata laluan baru ditukar dalam config.js (cache 1 jam): baca semula sekali sebelum menolak
+      var s2 = find(aiStaff_(true));
+      var exp2 = s2 && s2.ph ? (ov && ov.base === s2.ph ? ov.h : s2.ph) : null;
+      if (!exp2 || h !== exp2) throw new Error("Kata laluan salah");
+      s = s2; expected = exp2;
+    }
     cache.put(ck, expected, 21600);
   }
   return s;

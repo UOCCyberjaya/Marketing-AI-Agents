@@ -340,3 +340,13 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .idea-row.cc { background: var(--soft); border-radius: 12px; padding: 8px 10px; margin-top: 6px; border-top: 0; }
 .meta-adv { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 .meta-adv > summary { cursor: pointer; font-size: 15px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* v3.11 - maklum balas pantas: bar sibuk, butang sibuk, notis versi baharu */
+#busyBar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 200; background: linear-gradient(90deg, transparent, #a855f7, #ec4899, transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: busyMove 1s linear infinite; pointer-events: none; }
+@keyframes busyMove { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+.btn.is-busy { position: relative; color: transparent !important; }
+.btn.is-busy::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-color: #7c3aed transparent #7c3aed transparent; animation: spin .7s linear infinite; }
+.btn.primary.is-busy::after { border-color: #fff transparent #fff transparent; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.upd-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 120; display: flex; gap: 10px; align-items: center; background: #231640; color: #fff; padding: 10px 12px 10px 16px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 14px; max-width: calc(100% - 24px); }
+@media (prefers-reduced-motion: reduce) { #busyBar, .btn.is-busy::after { animation-duration: 3s; } }
