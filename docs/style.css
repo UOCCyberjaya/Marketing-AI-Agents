@@ -296,3 +296,24 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 
 /* v3.5: modal contoh hasil lebih lebar */
 .modal-card:has(.ex-wrap) { width: min(1040px, 100%); }
+
+/* v3.6: panel Jana terus dengan AI */
+.ai-go { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: #fff; border: 0; background: linear-gradient(120deg, #43257f, #7448c2 55%, #e5409b); }
+.ai-go h2 { color: #fff; } .ai-go .small { color: rgba(255, 255, 255, .92); max-width: 720px; }
+.ai-go-btn { min-height: 50px; padding: 0 26px; font-size: 16px; background: #fff !important; color: var(--navy2) !important; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); }
+.ai-go-btn:disabled { opacity: .9; }
+@media (max-width: 600px) { .ai-go-btn { width: 100%; } }
+
+/* v3.7: skrip video */
+.vscripts { display: grid; gap: 12px; }
+.rc.vs { max-width: none; background: #fff; }
+.tbl.scenes td { white-space: normal; vertical-align: top; min-width: 90px; }
+.tbl.scenes td:nth-child(3), .tbl.scenes td:nth-child(5) { min-width: 220px; }
+.anim-box { display: grid; place-items: center; gap: 12px; text-align: center; }
+.anim-box video { width: min(320px, 100%); aspect-ratio: 9 / 16; border-radius: 16px; background: #111; box-shadow: var(--shadow); }
+
+/* v3.8 - contoh video dalam modal contoh Content */
+.ex-vids { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 10px; }
+.ex-vid { margin: 0; }
+.ex-vid video { width: 100%; max-height: 520px; aspect-ratio: 9 / 16; background: #1d1430; border-radius: 12px; display: block; }
+.ex-vid figcaption { font-size: 13px; margin-top: 6px; color: var(--muted); }

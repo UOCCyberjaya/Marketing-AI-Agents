@@ -77,7 +77,7 @@ var sha256hex = (function () {
 })();
 function ph(id, pw) { var h = sha256hex("uoc-mf|" + String(id).toLowerCase() + "|" + pw); for (var i = 0; i < 2000; i++) h = sha256hex(h + "|" + pw); return h; }
 var SESSION_PW = "";
-function aiUrl() { var c = cfgGet(); return (c.aiUrl != null ? c.aiUrl : (window.APP_CONFIG || {}).aiUrl) || ""; }
+function aiUrl() { var c = cfgGet(); return c.aiUrl || (window.APP_CONFIG || {}).aiUrl || ""; }
 function phA(id, pw) {
   var sub = window.crypto && window.crypto.subtle; if (!sub || !window.TextEncoder) return new Promise(function (res) { setTimeout(function () { res(ph(id, pw)); }, 0); });
   var enc = new TextEncoder(), hex = function (buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); };
@@ -282,6 +282,7 @@ document.addEventListener("click", function (e) {
   if (T.closest("#userBtn")) userModal();
   if (T.closest(".install-btn")) doInstall();
   var exb = T.closest("[data-ex]"); if (exb) showExample(exb.getAttribute("data-ex"));
+  var anb = T.closest("[data-anim]"); if (anb) animModal(anb.getAttribute("data-anim"), anb.getAttribute("data-sub") === "1");
   if (T.closest("#logoutBtn") || T.closest("[data-logout]")) logout();
 });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeModal(); document.body.classList.remove("menu-open"); } });
@@ -613,10 +614,15 @@ function renderFlow() {
     '<div class="panel"><div class="head"><h2>📄 ' + t("example_all") + '</h2></div><div class="small muted" style="margin-bottom:10px">' + t("example_all_desc") + '</div><div class="row wrap">' + ["research", "plan", "content", "ads"].map(function (a) { return '<button class="btn" data-ex="' + a + '">' + SUBIC[a] + " " + t("nav_" + a) + "</button>"; }).join("") + "</div></div>" + '<div class="panel"><h2>' + t("how_title") + '</h2><ol class="how">' + [1, 2, 3, 4].map(function (i) { return "<li>" + t("how_" + i) + "</li>"; }).join("") + "</ol></div>";
 }
 // Contoh hasil ejen (examples.js): pratonton seperti hasil sebenar; boleh salin JSON atau tampal ke kotak 2.
+// Contoh video storyboard (dijana dengan animatic.js daripada skrip contoh) untuk ditunjuk kepada pasukan
+function exVideos() {
+  var v = function (f, lab) { return '<figure class="ex-vid"><video src="examples/' + f + '" controls playsinline preload="metadata"></video><figcaption>' + lab + ' · <a href="examples/' + f + '" download>' + t("anim_dl") + "</a></figcaption></figure>"; };
+  return '<div class="panel step-panel" style="margin-top:12px"><div class="stephead"><h2>🎬 ' + t("ex_vid_title") + '</h2></div><div class="small muted">' + t("ex_vid_note") + '</div><div class="ex-vids">' + v("contoh-sehari-di-uoc-tiktok.mp4", t("anim_sub")) + v("contoh-sehari-di-uoc-fail-asal.mp4", t("anim_master")) + "</div></div>";
+}
 function showExample(agent) {
   var ex = (window.AI_EXAMPLES || {})[agent]; if (!ex) return;
   var canUse = view === agent && !!$("#reply");
-  openModal('<div class="ex-wrap"><div class="head"><h2>📄 ' + t("example_title") + " · " + t("nav_" + agent) + '</h2></div><div class="panel notice small">' + t("example_note") + '</div><div class="result">' + resultHtml(ex) + '</div><div class="row wrap" style="margin-top:12px"><button class="btn" id="exCopy">⧉ ' + t("example_copy") + "</button>" + (canUse ? '<button class="btn primary" id="exUse">' + t("example_use") + "</button>" : '<button class="btn primary" data-go="' + agent + '">' + t("example_open") + "</button>") + "</div></div>", function (el) {
+  openModal('<div class="ex-wrap"><div class="head"><h2>📄 ' + t("example_title") + " · " + t("nav_" + agent) + '</h2></div><div class="panel notice small">' + t("example_note") + '</div><div class="result">' + resultHtml(ex) + '</div>' + (agent === "content" ? exVideos() : "") + '<div class="row wrap" style="margin-top:12px"><button class="btn" id="exCopy">⧉ ' + t("example_copy") + "</button>" + (canUse ? '<button class="btn primary" id="exUse">' + t("example_use") + "</button>" : '<button class="btn primary" data-go="' + agent + '">' + t("example_open") + "</button>") + "</div></div>", function (el) {
     $("#exCopy", el).onclick = function () { copy(JSON.stringify(ex, null, 2)); };
     var u = $("#exUse", el); if (u) u.onclick = function () { closeModal(); var r = $("#reply"); r.value = JSON.stringify(ex, null, 2); r.focus(); r.scrollIntoView({ block: "center" }); toast(t("example_pasted")); };
   });
@@ -635,8 +641,17 @@ function renderAgent() {
     (saved ? '<div class="result">' + (saved.data ? resultHtml(saved.data) : '<div class="panel warn small">' + t("raw_only") + '</div><pre class="raw">' + esc(saved.raw) + "</pre>") + "</div>" : '<div class="empty small">' + t("no_result") + "</div>") + "</div>";
   bindAiLinks($("#main"), "agLinks", function () { return $("#prompt").value; });
   if (aiUrl() && canEdit()) {
-    var lk = $("#agLinks"); lk.insertAdjacentHTML("afterbegin", '<button class="btn sm accent" id="aiRun">⚡ ' + t("ai_run") + "</button>");
-    $("#aiRun").onclick = function () { aiRun($("#prompt").value, function (txt) { $("#reply").value = txt; $("#saveReply").click(); }); };
+    // Panel utama: jana terus dengan AI (proksi Apps Script) dan simpan hasil serta-merta.
+    $("#main .page-head").insertAdjacentHTML("afterend", '<div class="panel ai-go"><div class="ai-go-txt"><h2>⚡ ' + t("ai_go_title") + '</h2><div class="small">' + t("ai_go_desc") + '</div></div><button class="btn primary ai-go-btn" id="aiRun">⚡ ' + t("ai_go_btn") + "</button></div>");
+    $("#aiRun").onclick = function () {
+      var b = $("#aiRun"), label = b.textContent, t0 = 0, started = false;
+      var tick = setInterval(function () {
+        if (!document.body.contains(b)) return clearInterval(tick);
+        if (b.disabled) { if (!started) { started = true; t0 = Date.now(); } b.textContent = "⏳ " + t("ai_go_busy") + " " + Math.round((Date.now() - t0) / 1000) + "s"; }
+        else if (started) { clearInterval(tick); b.textContent = label; }
+      }, 500);
+      aiRun($("#prompt").value, function (txt) { $("#reply").value = txt; $("#saveReply").click(); });
+    };
   }
   var cd = $("#cDate"); if (cd) cd.onchange = function () { cDate = cd.value || today(); render(); };
   $("#saveReply").onclick = function () {
@@ -650,10 +665,23 @@ function renderAgent() {
   var cl = $("#clearRes"); if (cl) cl.onclick = function () { if (!confirm(t("confirm_clear"))) return; var res = cget("mk_res", {}); if (agent === "content") delete (res.content || {})[cDate]; else delete res[agent]; cset("mk_res", res); render(); };
 }
 function kl(k) { return hasT("k_" + k) ? t("k_" + k) : String(k).replace(/_/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
+// Skrip video yang dipaparkan (untuk butang 🎞️ jana video storyboard)
+var VS_REG = [];
+function animModal(ref, withSub) {
+  var p = String(ref).split(":"), sc = (VS_REG[Number(p[0])] || [])[Number(p[1])]; if (!sc || !window.makeAnimatic) return;
+  openModal('<div class="anim-box"><h2>🎞️ ' + t("anim_making") + '</h2><div class="small">' + esc(sc.title || "") + " · " + t(withSub ? "anim_sub" : "anim_master") + '</div><div class="progress" style="width:100%"><i id="animBar" style="width:0%"></i></div><div class="small muted">' + t("anim_note") + "</div></div>");
+  makeAnimatic(sc, { subtitles: withSub, onProgress: function (f) { var b = $("#animBar"); if (b) b.style.width = Math.round(f * 100) + "%"; } }).then(function (r) {
+    var url = URL.createObjectURL(r.blob), name = String(sc.title || "video").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + (withSub ? "" : "-fail-asal") + "." + r.ext;
+    openModal('<div class="anim-box"><h2>✅ ' + t("anim_done") + '</h2><video src="' + url + '" controls autoplay muted playsinline></video><a class="btn primary" href="' + url + '" download="' + esc(name) + '">⬇ ' + t("anim_dl") + " (" + r.ext.toUpperCase() + ", " + Math.round(r.blob.size / 1024) + ' KB)</a><div class="small muted">' + t("anim_note") + "</div></div>");
+  }).catch(function (e) { closeModal(); toast(e.message || String(e), true); });
+}
 function rv(v, key) {
   if (v == null || v === "") return "";
   if (Array.isArray(v)) {
     if (!v.length) return "";
+    // Skrip video: babak dalam jadual; setiap skrip lebar penuh
+    if (key === "scenes" && typeof v[0] === "object") return '<div class="tablewrap"><table class="tbl scenes"><thead><tr><th>' + t("k_time") + "</th><th>" + t("k_shot_id") + "</th><th>" + t("k_visual") + "</th><th>" + t("k_on_screen_text") + "</th><th>" + t("k_voiceover") + "</th></tr></thead><tbody>" + v.map(function (s) { return "<tr><td>" + esc(s.time) + "</td><td><span class=\"chip\">" + esc(s.shot_id) + "</span></td><td>" + esc(s.visual) + "</td><td><b>" + esc(s.on_screen_text) + "</b></td><td>" + esc(s.voiceover) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    if (key === "video_scripts") { var rid = VS_REG.push(v) - 1; return '<div class="vscripts">' + v.map(function (o, i) { return '<div class="rc vs">' + objRows(o) + (window.makeAnimatic ? '<div class="row wrap" style="margin-top:10px"><button class="btn sm primary" data-anim="' + rid + ":" + i + '" data-sub="1">🎞️ ' + t("anim_sub") + '</button><button class="btn sm" data-anim="' + rid + ":" + i + '" data-sub="0">🎞️ ' + t("anim_master") + "</button></div>" : "") + "</div>"; }).join("") + "</div>"; }
     if (typeof v[0] !== "object") {
       if (key === "hashtags" || key === "source_shot_ids") return '<div class="chips">' + v.map(function (x) { return '<span class="chip">' + esc(x) + "</span>"; }).join("") + "</div>" + (key === "hashtags" ? '<button class="cp" data-copy="' + esc(v.join(" ")) + '">⧉ ' + t("copy") + "</button>" : "");
       return '<ul class="bul">' + v.map(function (x) { return "<li>" + esc(x) + (String(x).length > 30 ? ' <button class="cp" data-copy="' + esc(x) + '" title="' + esc(t("copy")) + '">⧉</button>' : "") + "</li>"; }).join("") + "</ul>";
@@ -694,6 +722,7 @@ function renderCreator() {
       '<div class="progress"><i style="width:' + Math.round(done / shots.length * 100) + '%"></i></div><ul class="shots">' + shots.map(function (s) {
         return '<li class="' + (fm[s.id] ? "on" : "") + '"><label><input type="checkbox" data-shot="' + esc(s.id) + '" ' + (fm[s.id] ? "checked" : "") + '><span><b>' + esc(s.id) + "</b> · " + esc(s.scene) + '<small>' + [s.shot_type, s.duration_s ? s.duration_s + "s" : "", s.props, s.talent].filter(Boolean).map(esc).join(" · ") + (s.notes ? "<br>" + esc(s.notes) : "") + "</small></span></label></li>";
       }).join("") + "</ul>" + '<label class="f"><span>' + t("creator_notes") + '</span><textarea id="cNotes" rows="3">' + esc(notes) + "</textarea></label>") + "</div>" +
+    (pack && pack.data && (pack.data.video_scripts || []).length ? '<div class="panel"><h2>🎬 ' + t("video_script_title") + '</h2><div class="result">' + rv(pack.data.video_scripts, "video_scripts") + "</div></div>" : "") +
     '<div class="panel"><h2>' + t("metrics") + '</h2><div class="small muted" style="margin-bottom:8px">' + t("metrics_desc") + '</div><form id="mF" class="grid4"><label class="f"><span>' + t("date") + '</span><input type="date" name="date" value="' + today() + '" required></label><label class="f"><span>' + t("platform") + '</span><select name="platform">' + plats.map(function (p) { return "<option>" + esc(p) + "</option>"; }).join("") + '</select></label><label class="f"><span>' + t("post") + '</span><input type="text" name="post"></label>' +
     ["views", "likes", "comments", "shares", "spend_rm", "leads"].map(function (k) { return '<label class="f"><span>' + t("m_" + k) + '</span><input type="number" min="0" step="any" name="' + k + '"></label>'; }).join("") + '<div class="f" style="align-self:end"><button class="btn primary" type="submit">+ ' + t("add") + "</button></div></form>" +
     (metrics.length ? '<div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("date") + "</th><th>" + t("platform") + "</th><th>" + t("post") + "</th><th>👁</th><th>❤</th><th>💬</th><th>↗</th><th>RM</th><th>Leads</th><th></th></tr></thead><tbody>" + metrics.map(function (m) { return "<tr><td>" + esc(m.date) + "</td><td>" + esc(m.platform) + "</td><td>" + esc(m.post || "") + "</td><td>" + (m.views || 0) + "</td><td>" + (m.likes || 0) + "</td><td>" + (m.comments || 0) + "</td><td>" + (m.shares || 0) + "</td><td>" + (m.spend_rm || 0) + "</td><td>" + (m.leads || 0) + '</td><td><button class="btn sm ghost" data-delm="' + esc(m.id) + '">✕</button></td></tr>'; }).join("") + "</tbody></table></div>" : "") + "</div>";

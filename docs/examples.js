@@ -93,6 +93,22 @@ window.AI_EXAMPLES = {
       { id: "S2", scene: "Suasana kampus pagi untuk penutup", shot_type: "Wide, statik", duration_s: 4, props: "-", talent: "-", notes: "Pegang telefon mendatar 2 saat sebelum mula" },
       { id: "S3", scene: "Rakaman skrin halaman Open Day", shot_type: "Rakaman skrin", duration_s: 5, props: "Telefon", talent: "-", notes: "Tunjuk butang daftar dengan jelas" }
     ],
+    video_scripts: [
+      {
+        title: "Sehari di UoC - episod 1", platform: "TikTok", length_s: 30,
+        hook: "Belum pasti nak sambung belajar ke mana? Jom tengok sehari di UoC, tanpa skrip.",
+        scenes: [
+          { time: "0-4s", shot_id: "S1", visual: "Pelajar bercakap terus ke kamera di depan bangunan kampus", on_screen_text: "Sehari di UoC 🎒", voiceover: "Belum pasti nak sambung belajar ke mana? Jom ikut saya hari ni." },
+          { time: "4-12s", shot_id: "S2", visual: "Pelajar berjalan masuk kampus, potongan pantas ke kelas", on_screen_text: "8.30 pagi: kelas pertama", voiceover: "Pagi-pagi dah mula kelas, tapi suasananya santai." },
+          { time: "12-20s", shot_id: "S2", visual: "Makmal / ruang amali dan lepak di kafe bersama rakan", on_screen_text: "Amali + lepak dengan geng", voiceover: "Lepas amali, kami lepak makan sama-sama." },
+          { time: "20-26s", shot_id: "S3", visual: "Rakaman skrin halaman Open Day, zoom ke butang daftar", on_screen_text: "Nak tengok sendiri? Open Day!", voiceover: "Kalau nak rasa sendiri, datang Open Day." },
+          { time: "26-30s", shot_id: "S1", visual: "Pelajar senyum dan tunjuk ke bawah (pautan)", on_screen_text: "Pautan di bio 👇", voiceover: "Jumpa kat kampus!" }
+        ],
+        music: "Lagu trending yang ceria dan perlahan (volume rendah supaya suara jelas)",
+        edit_notes: "Potong setiap 2-3 saat, sari kata besar di tengah, warna cerah. Elak teks panjang. Pastikan rakaman keizinan pelajar ada.",
+        master_file: "Simpan versi tanpa sari kata dan tanpa muzik sebagai fail asal. Versi itu akan digunakan semula untuk Instagram Reels dan Facebook esok dengan kapsyen yang disesuaikan (disediakan pada hari siaran)."
+      }
+    ],
     poster_briefs: [
       { title: "Poster Open Day", headline: "Jom Kenali UoC", subheadline: "Open Day - lawat kampus, jumpa pensyarah dan pelajar", visual_direction: "Foto pelajar senyum di kampus, warna ungu-merah jambu UoC, ruang jelas untuk kod QR", size: "1080x1350 (Instagram)" }
     ],
