@@ -689,13 +689,14 @@ function renderAgent() {
   var cl = $("#clearRes"); if (cl) cl.onclick = function () { if (!confirm(t("confirm_clear"))) return; var res = cget("mk_res", {}); if (agent === "content") delete (res.content || {})[cDate]; else delete res[agent]; cset("mk_res", res); render(); };
 }
 // Kata kunci & platform untuk cari idea (disimpan dalam pelayar ini)
-function ideaQ() { return Object.assign({ kw: "sambung belajar, kehidupan universiti, tips pelajar, pov pelajar, open day", plats: ["TikTok", "Instagram", "Facebook"] }, cget("mk_idea_q", {})); }
+var IDEA_PLATS = ["TikTok", "Instagram", "Facebook"]; // sentiasa semua platform (halaman ini untuk idea sahaja)
+function ideaQ() { var s = cget("mk_idea_q", {}); return { kw: s.kw != null ? s.kw : "sambung belajar, kehidupan universiti, tips pelajar, pov pelajar, open day", plats: IDEA_PLATS }; }
 function ideaLinksHtml(q) {
   var kws = String(q.kw || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10);
   var blocked = kws.filter(function (k) { return SENSITIVE_RE.test(k); }); kws = kws.filter(function (k) { return !SENSITIVE_RE.test(k); });
-  var tt = q.plats.indexOf("TikTok") >= 0, ig = q.plats.indexOf("Instagram") >= 0, fb = q.plats.indexOf("Facebook") >= 0;
+  var tt = true, ig = true, fb = true;
   // Meta Ad Library: contoh iklan FB/IG yang sedang aktif di Malaysia (laman awam Meta, tiada akaun atau token diperlukan)
-  var adlib = function (k, video) { return "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=MY&media_type=" + (video ? "video" : "all") + "&search_type=keyword_exact_phrase&q=" + encodeURIComponent(k) + (ig && !fb ? "&publisher_platforms[0]=instagram" : fb && !ig ? "&publisher_platforms[0]=facebook" : ""); };
+  var adlib = function (k, video) { return "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=MY&media_type=" + (video ? "video" : "all") + "&search_type=keyword_exact_phrase&q=" + encodeURIComponent(k); };
   var a = function (href, lab, cls) { return '<a class="btn sm ' + cls + '" href="' + esc(href) + '" target="_blank" rel="noopener">' + lab + " ↗</a>"; };
   var tag = function (k) { return k.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, ""); };
   return (kws.length ? kws.map(function (k) {
@@ -713,8 +714,7 @@ function ideaPanelHtml() {
   var q = ideaQ();
   return '<div class="panel step-panel" id="ideaFind"><div class="head"><h2>🔎 ' + t("idea_find") + "</h2></div>" +
     '<div class="small muted" style="margin-bottom:10px">' + t("idea_find_desc") + "</div>" +
-    '<div class="grid2"><label class="f"><span>' + t("idea_kw") + '</span><input id="idKw" value="' + esc(q.kw) + '"></label>' +
-    '<div class="f"><span>' + t("idea_plat") + '</span><div class="row wrap">' + ["TikTok", "Instagram", "Facebook"].map(function (p) { return '<label class="chk"><input type="checkbox" data-plat="' + p + '"' + (q.plats.indexOf(p) >= 0 ? " checked" : "") + "> " + p + "</label>"; }).join("") + "</div></div></div>" +
+    '<label class="f"><span>' + t("idea_kw") + '</span><input id="idKw" value="' + esc(q.kw) + '"></label>' +
     '<div class="small" style="margin:8px 0 4px"><b>' + t("idea_links") + '</b></div><div id="idLinks">' + ideaLinksHtml(q) + "</div>" +
     '<label class="f" style="margin-top:12px"><span>' + t("idea_notes") + '</span><textarea id="idNotes" rows="4" placeholder="' + esc(t("idea_notes_ph")) + '">' + esc(cget("mk_idea_notes", "")) + "</textarea></label>" +
     '<div class="small muted">' + t("idea_notes_hint") + "</div>" + "</div>";
@@ -722,10 +722,9 @@ function ideaPanelHtml() {
 function bindIdeas() {
   var refresh = function () { var pr = $("#prompt"); if (pr) pr.value = PROMPTS.ideas(ctx()); };
   var saveQ = function () {
-    var q = { kw: $("#idKw").value, plats: $$("[data-plat]").filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-plat"); }) };
-    cset("mk_idea_q", q); $("#idLinks").innerHTML = ideaLinksHtml(q); refresh();
+    cset("mk_idea_q", { kw: $("#idKw").value }); $("#idLinks").innerHTML = ideaLinksHtml(ideaQ()); refresh();
   };
-  $("#idKw").oninput = saveQ; $$("[data-plat]").forEach(function (c) { c.onchange = saveQ; });
+  $("#idKw").oninput = saveQ;
   $("#idNotes").oninput = function () { cset("mk_idea_notes", $("#idNotes").value); refresh(); };
 }
 function kl(k) { return hasT("k_" + k) ? t("k_" + k) : String(k).replace(/_/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
