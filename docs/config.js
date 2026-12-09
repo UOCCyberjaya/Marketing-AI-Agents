@@ -71,7 +71,7 @@ window.APP_CONFIG = {
     },
     {
       "id": "UOC794",
-      "name": "Danial Iskandar Bin Nur Azeezul",
+      "name": "Danial Iskandar Bin Nor Azeezul",
       "email": "danial.azeezul@cyberjaya.edu.my",
       "title": "Education Counselor",
       "role": "staff",
