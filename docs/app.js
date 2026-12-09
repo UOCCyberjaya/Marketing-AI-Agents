@@ -21,7 +21,21 @@ function locale() { return LANG === "en" ? "en-GB" : "ms-MY"; }
 function cget(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
 function cset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast(t("storage_full"), true); } }
 
-var SEED = {};                 // data asal dari data/*.json
+var SEED = {}; var SEED_READY = false, SEED_WAIT = null;
+// data.js (373 KB) dimuat secara AJAX selepas paparan pertama: log masuk & menu muncul serta-merta.
+function loadSeed() {
+  if (SEED_WAIT) return SEED_WAIT;
+  SEED_WAIT = new Promise(function (res, rej) {
+    if (window.SEED_DATA) return res(window.SEED_DATA);
+    var s = document.createElement("script"); s.src = "data.js"; s.async = true;
+    s.onload = function () { if (window.SEED_DATA) res(window.SEED_DATA); else rej(new Error("data")); };
+    s.onerror = function () { rej(new Error("data")); }; document.head.appendChild(s);
+  }).then(function (D) { ["sekolah", "sponsorship", "agensi"].forEach(function (k) { SEED[k] = D[k] || []; }); SEED_READY = true; },
+    function (e) { SEED_WAIT = null; throw e; });
+  return SEED_WAIT;
+}
+function needsSeed(v) { return ["home", "sekolah", "sponsorship", "agensi"].indexOf(v) >= 0; }
+function seedSkeleton() { return '<div class="reclist">' + [1, 2, 3, 4, 5, 6].map(function () { return '<div class="rec skel"><div><div class="sk w60"></div><div class="sk w40"></div></div></div>'; }).join("") + "</div>"; }                 // data asal dari data/*.json
 var view = "home", sub = null;
 var segUI = {};
 var cDate = null;              // tarikh pakej Content yang sedang dipilih
@@ -78,6 +92,9 @@ var sha256hex = (function () {
 function ph(id, pw) { var h = sha256hex("uoc-mf|" + String(id).toLowerCase() + "|" + pw); for (var i = 0; i < 2000; i++) h = sha256hex(h + "|" + pw); return h; }
 var SESSION_PW = (function () { try { var o = JSON.parse(sessionStorage.getItem("mk_spw") || "null"); return o && o.u === localStorage.getItem("mk_user") ? o.p : ""; } catch (e) { return ""; } })();
 // simpan / buang kata laluan sesi (hanya untuk tab ini; dibuang bila tab ditutup atau log keluar)
+var IDLE_MS = 30 * 60000, lastAct = Date.now();
+["click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, function () { lastAct = Date.now(); }, { passive: true, capture: true }); });
+setInterval(function () { if (SESSION_PW && Date.now() - lastAct > IDLE_MS && !Object.keys(JOBS).length) { setSessPw(""); toast(t("sec_idle")); } }, 60000);
 function setSessPw(pw) { SESSION_PW=pw||""; try { if (pw) sessionStorage.setItem("mk_spw", JSON.stringify({ u: localStorage.getItem("mk_user"), p: pw })); else sessionStorage.removeItem("mk_spw"); } catch (e) {} }
 function aiUrl() { var c = cfgGet(); return c.aiUrl || (window.APP_CONFIG || {}).aiUrl || ""; }
 function phA(id, pw) {
@@ -103,20 +120,36 @@ function defaultPwUsers() { return staffList().filter(function (s) { return s.ph
 function scanDefaultPw(done) { var todo = staffList().filter(function (s) { return s.ph && DEF_CACHE[s.id + s.ph] === undefined; }); if (!todo.length) return done(); Promise.all(todo.map(function (s) { return phA(s.id, DEFAULT_PW).then(function (h) { DEF_CACHE[s.id + s.ph] = h === s.ph; }); })).then(done); }
 function genPw() { var al = "abcdefghjkmnpqrstuvwxyz23456789", o = "", r = new Uint32Array(8); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < 8; i++) o += al[r[i] % al.length]; return o; }
 // Gambar staf: medan "photo" dalam config.js (cth. "staff/UOC436.jpg"); tiada gambar = inisial / logo UoC.
-function photoOf(u) { if (!u) return ""; var p = cget("mk_photos", {})[u.id]; return p && p.src ? p.src : (u.photo ? String(u.photo) : ""); }
+// Keselamatan: sumber gambar mesti data:image base64 (jpeg/png/webp/gif) atau laluan relatif dalam laman (cth. staff/UOC436.jpg).
+function safeImg(src) { src = String(src || ""); if (/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(src)) return src; if (/^[\w\-\/]+\.(jpe?g|png|webp)$/i.test(src) && src.indexOf("..") < 0) return src; return ""; }
+function photoOf(u) { if (!u) return ""; var p = cget("mk_photos", {})[u.id]; return safeImg(p && p.src ? p.src : (u.photo ? String(u.photo) : "")); }
 // Ambil thumbnail semua staf dari proksi (cache dalam localStorage); lukis semula jika berubah.
 function loadPhotos() {
   if (!aiUrl()) return;
-  px({ aiAction: "photos" }, { retry: true, timeout: 25000, silent: true })
+  px({ aiAction: "photos", ver: localStorage.getItem("mk_photos_ver") || "" }, { retry: true, timeout: 25000, silent: true })
     .then(function (j) {
-      if (!j.ok || !j.data) return;
+      if (!j.ok || j.same || !j.data) return; // same = tiada perubahan sejak kali terakhir (jawapan kecil, pantas)
+      if (j.ver) localStorage.setItem("mk_photos_ver", j.ver);
       var old = JSON.stringify(cget("mk_photos", {})), nu = JSON.stringify(j.data);
       if (old !== nu) { cset("mk_photos", j.data); if (me() && !$("#app").hidden) render(); }
     }).catch(function () {});
 }
 // Fail gambar -> {full: JPEG sisi panjang maks 1920px (full HD), thumb: segi empat 480px}
+var IMG_MAX_MB = 15;
+function sniffImage(file, cb) { // baca 12 bait pertama: JPEG FFD8FF, PNG 89504E47, GIF 474946, WEBP RIFF....WEBP
+  var rd = new FileReader();
+  rd.onload = function () { var b = new Uint8Array(rd.result), h = function (i) { return b[i]; };
+    var ok = (h(0) === 0xFF && h(1) === 0xD8 && h(2) === 0xFF) || (h(0) === 0x89 && h(1) === 0x50 && h(2) === 0x4E && h(3) === 0x47) || (h(0) === 0x47 && h(1) === 0x49 && h(2) === 0x46) ||
+      (h(0) === 0x52 && h(1) === 0x49 && h(2) === 0x46 && h(3) === 0x46 && h(8) === 0x57 && h(9) === 0x45 && h(10) === 0x42 && h(11) === 0x50);
+    cb(ok); };
+  rd.onerror = function () { cb(false); }; rd.readAsArrayBuffer(file.slice(0, 12));
+}
 function prepPhoto(file, cb) {
-  if (!file || !/^image\//.test(file.type)) return toast(t("photo_bad"), true);
+  if (!file || !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return toast(t("photo_bad"), true);
+  if (file.size > IMG_MAX_MB * 1048576) return toast(t("sec_too_big", { n: IMG_MAX_MB }), true);
+  sniffImage(file, function (ok) { if (!ok) return toast(t("sec_bad_file"), true); prepPhoto2(file, cb); });
+}
+function prepPhoto2(file, cb) {
   var url = URL.createObjectURL(file), im = new Image();
   im.onload = function () {
     var W = im.naturalWidth, H = im.naturalHeight, k = Math.min(1, 1920 / Math.max(W, H));
@@ -137,25 +170,29 @@ function uploadPhoto(target, file, done) {
     toast(t("photo_uploading") + " (" + p.w + "×" + p.h + ")");
     aiCall({ aiAction: "photoSet", target: target, thumb: p.thumb, full: p.full }, function (j) {
       if (!j) return;
-      var all = cget("mk_photos", {}); all[target] = { src: j.data.src, at: new Date().toISOString() }; cset("mk_photos", all);
+      var all = cget("mk_photos", {}); all[target] = { src: j.data.src, at: new Date().toISOString() }; cset("mk_photos", all); localStorage.removeItem("mk_photos_ver");
       toast(t("photo_saved")); if (done) done(); render();
     });
   });
 }
 function deletePhoto(target, done) {
   if (!confirm(t("photo_del") + "?")) return;
-  aiCall({ aiAction: "photoDel", target: target }, function (j) { if (!j) return; var all = cget("mk_photos", {}); delete all[target]; cset("mk_photos", all); toast(t("saved")); if (done) done(); render(); });
+  aiCall({ aiAction: "photoDel", target: target }, function (j) { if (!j) return; var all = cget("mk_photos", {}); delete all[target]; cset("mk_photos", all); localStorage.removeItem("mk_photos_ver"); toast(t("saved")); if (done) done(); render(); });
 }
 function viewFullPhoto(target) {
   toast(t("photo_loading"));
-  aiCall({ aiAction: "photoFull", target: target }, function (j) { if (!j || !j.data.src) return; var w = window.open(); if (w) { w.document.write('<title>Foto</title><body style="margin:0;background:#111;display:grid;place-items:center;min-height:100vh"><img src="' + j.data.src + '" style="max-width:100%;max-height:100vh">'); } });
+  aiCall({ aiAction: "photoFull", target: target }, function (j) {
+    var src = j && j.data && safeImg(j.data.src); if (!src || src.indexOf("data:") !== 0) return j && toast(t("sec_bad_file"), true);
+    var m = src.match(/^data:(image\/\w+);base64,(.*)$/), bin = atob(m[2]), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([u8], { type: m[1] })), w = window.open(url, "_blank", "noopener"); if (!w) location.href = url; setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  });
 }
 // Kad sambutan: gambar staf sendiri (bukan logo UoC; logo sudah ada di menu). Klik untuk muat naik / tukar.
 function heroBadge() {
   var u = me(), p = photoOf(u);
   return '<label class="hero-ph' + (p ? " has" : "") + '" for="heroPhotoIn" title="' + esc(t(p ? "photo_change" : "photo_upload")) + '"><span class="ring"></span>' +
     (p ? '<img src="' + esc(p) + '" alt="' + esc(u ? u.name : "") + '" data-hero="' + esc(initials()) + '">' : '<span class="ini">' + esc(initials()) + "</span>") +
-    '<span class="cam">📷 ' + t(p ? "photo_change" : "photo_upload") + '</span></label><input type="file" id="heroPhotoIn" accept="image/*" hidden>';
+    '<span class="cam" aria-hidden="true">📷</span><span class="sr">' + esc(t(p ? "photo_change" : "photo_upload")) + '</span></label><input type="file" id="heroPhotoIn" accept="image/*" hidden>';
 }
 function initials() { var n = fullName().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n[1] ? n[1][0] : "")).toUpperCase() : "?"; }
 function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_morning" : h < 14 ? "g_noon" : h < 19 ? "g_evening" : "g_night"); }
@@ -232,7 +269,7 @@ function navHtml() {
     if (n.group) { if ((n.group === "g_sys" && !isOwner()) || (n.group === "g_ai" && !canEdit())) return; out += '<div class="grp"><span>' + t(n.group) + "</span></div>"; return; }
     if ((n.owner && !isOwner()) || (n.id === "flow" && !canEdit())) return;
     var active = view === n.id || (n.sub && n.sub.indexOf(view) >= 0);
-    var item = function (id, ic, cls) { return '<button class="nav-i ' + (cls || "") + ((view === id) ? " on" : "") + '" data-go="' + id + '" title="' + esc(t("nav_" + id)) + '"><span class="ic">' + ic + '</span><span class="lb">' + t("nav_" + id) + (id === "owner" && pend ? '<b class="count">' + pend + "</b>" : "") + "</span></button>"; };
+    var item = function (id, ic, cls) { return '<button class="nav-i ' + (cls || "") + ((view === id) ? " on" : "") + '" data-go="' + id + '" title="' + esc(t("nav_" + id)) + '"><span class="ic">' + ic + '</span><span class="lb">' + t("nav_" + id) + (Object.keys(JOBS).some(function (k) { return JOBS[k].agent === id; }) ? '<i class="jobdot" title="' + esc(t("ai_go_busy")) + '"></i>' : "") + (id === "owner" && pend ? '<b class="count">' + pend + "</b>" : "") + "</span></button>"; };
     if (n.sub) {
       out += '<div class="has-sub' + (active ? " active" : "") + '">' + item(n.id, n.ic) + '<div class="sub">' + n.sub.map(function (s) { return item(s, SUBIC[s], "s"); }).join("") + "</div></div>";
     } else out += item(n.id, n.ic);
@@ -288,11 +325,19 @@ document.addEventListener("click", function (e) {
 });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeModal(); document.body.classList.remove("menu-open"); } });
 
+function k_photos_fix() { var p = cget("mk_photos", {}), n = 0; Object.keys(p).forEach(function (id) { if (!p[id] || !safeImg(p[id].src)) { delete p[id]; n++; } }); if (n) cset("mk_photos", p); return n; }
 function exportBackup() { var o = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^mk_/.test(k) && k !== "mk_user") o[k] = localStorage.getItem(k); } download("marketing-flow-backup-" + today() + ".json", JSON.stringify({ app: "marketing-flow", version: 1, data: o }, null, 1), "application/json"); }
+var IMPORT_BLOCK = ["mk_user", "mk_pw", "mk_spw", "mk_photos_ver", "mk_st_ai"]; // kunci keselamatan/sesi tidak boleh ditimpa dari fail
 function importBackup(f) {
-  if (!f) return; var rd = new FileReader();
+  if (!f) return;
+  if (f.size > 10 * 1048576 || !/\.json$/i.test(f.name || "")) return toast(t("sec_bad_file"), true);
+  var rd = new FileReader();
   rd.onload = function () {
-    try { var j = JSON.parse(rd.result); if (!j || j.app !== "marketing-flow" || !j.data) throw 0; if (!confirm(t("confirm_import"))) return; Object.keys(j.data).forEach(function (k) { if (/^mk_/.test(k) && k !== "mk_user" && (k !== "mk_cfg" || isOwner())) localStorage.setItem(k, j.data[k]); }); toast(t("imported")); setTimeout(function () { location.reload(); }, 600); }
+    try { var j = JSON.parse(rd.result); if (!j || j.app !== "marketing-flow" || !j.data) throw 0; if (!confirm(t("confirm_import"))) return; var bad = 0; Object.keys(j.data).forEach(function (k) {
+        var v = j.data[k]; if (!/^mk_[a-z0-9_]{1,40}$/.test(k) || IMPORT_BLOCK.indexOf(k) >= 0 || (k === "mk_cfg" && !isOwner()) || typeof v !== "string") { bad++; return; }
+        try { JSON.parse(v); } catch (e2) { if (/[<>]/.test(v)) { bad++; return; } } // teks bukan JSON yang mengandungi tag HTML ditolak
+        localStorage.setItem(k, v);
+      }); if (k_photos_fix()) bad++; toast(t("imported") + (bad ? " · " + t("sec_skipped", { n: bad }) : ""), !!bad); setTimeout(function () { location.reload(); }, 600); }
     catch (err) { toast(t("import_fail"), true); }
   }; rd.readAsText(f);
 }
@@ -323,6 +368,7 @@ function userModal() {
   });
 }
 function showLogin() {
+  if (aiUrl()) px({ aiAction: "ping" }, { silent: true, timeout: 20000 }).catch(function () {}); // bangunkan pelayan (cold start) lebih awal
   $("#app").hidden = true; var L = $("#login"); L.hidden = false; var STAFF = staffList();
   L.innerHTML = '<div class="login-card"><div class="login-logo">' + logoHtml("xl") + '</div><h1>Marketing Flow · AI Agents</h1><div class="login-sub"><span>Corporate Marketing, Sponsorship &amp; School</span><span>University of Cyberjaya</span></div>' +
     '<div class="langsw center" role="group"><button data-lang="ms" class="' + (LANG === "ms" ? "on" : "") + '">BM</button><button data-lang="en" class="' + (LANG === "en" ? "on" : "") + '">EN</button></div>' +
@@ -392,17 +438,34 @@ function aiCall(payload, cb, quiet) {
       .catch(function (e) { done(); if (!quiet) toast(netErr(e), true); cb(null, "network"); });
   });
 }
-function aiRun(prompt, done) {
-  var u = me(); if (!u) return;
-  var go = function (pw) {
-    toast(t("ai_running")); var btn = $("#aiRun"); if (btn) btn.disabled = true;
+// Kerja AI berjalan di latar: staf boleh terus guna halaman lain; hasil disimpan terus ke agen/tarikh yang betul.
+var JOBS = {};
+function jobKey(agent, date) { return agent === "content" ? "content|" + date : agent; }
+function jobOf(agent, date) { return JOBS[jobKey(agent, date)]; }
+function jobTick() {
+  $$("[data-job]").forEach(function (el) { var j = JOBS[el.getAttribute("data-job")]; if (j) el.textContent = Math.round((Date.now() - j.t0) / 1000) + "s"; });
+}
+function saveResult(agent, date, raw) {
+  var data = parseAiJson(raw, false), res = cget("mk_res", {}), item = { savedAt: new Date().toISOString(), raw: raw, data: data };
+  if (agent === "content") { res.content = res.content || {}; if (data) data.date = data.date || date; res.content[date] = item; } else res[agent] = item;
+  cset("mk_res", res);
+  if (data && (agent === "plan" || agent === "ads")) queueDecisions(agent, data);
+  return data;
+}
+function startJob(agent, date, prompt) {
+  var k = jobKey(agent, date); if (JOBS[k] || !me()) return;
+  withPw(function (pw) {
+    if (JOBS[k]) return;
+    var u = me(), job = JOBS[k] = { agent: agent, date: date, t0: Date.now() };
+    var after = function () { delete JOBS[k]; renderChrome(); if (view === agent && (agent !== "content" || cDate === date)) render(); };
+    renderChrome(); if (view === agent) render();
     px({ id: u.id, pw: pw, prompt: prompt }, { timeout: 330000 })
-      .then(function (j) { if (btn) btn.disabled = false; if (!j.ok) { if (/kata laluan/.test(j.error || "")) setSessPw(""); return toast(j.error || t("ai_fail"), true); } setSessPw(pw); done(j.text); })
-      .catch(function (e) { if (btn) btn.disabled = false; toast(netErr(e), true); });
-  };
-  if (SESSION_PW) return go(SESSION_PW);
-  openModal('<div class="head"><h2>⚡ ' + t("ai_run") + '</h2></div><label class="f"><span>' + t("password") + '</span><input type="password" id="aiPw" autocomplete="current-password"></label><div class="small muted">' + t("ai_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="aiGo">' + t("ai_run") + '</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
-    $("#aiGo", el).onclick = function () { var v = $("#aiPw", el).value; if (!v) return; closeModal(); go(v); };
+      .then(function (j) {
+        if (!j.ok || !j.text) { if (/kata laluan/i.test(j.error || "")) setSessPw(""); toast(j.error || t("ai_fail"), true); return after(); }
+        setSessPw(pw); var data = saveResult(agent, date, j.text);
+        toast("✓ " + t("job_done", { name: t("nav_" + agent), s: Math.round((Date.now() - job.t0) / 1000) }), !data); after();
+      })
+      .catch(function (e) { toast(netErr(e), true); after(); });
   });
 }
 // ---------- pasang sebagai app (PWA): Android/desktop guna dialog install; iPhone/iPad tunjuk langkah Add to Home Screen ----------
@@ -431,16 +494,22 @@ function render() {
 
 // ===== Utama =====
 function renderHome() {
-  var cnt = function (k, f) { var r = segRowsAll(k); return (f ? r.filter(f) : r).length; };
+  var cnt = function (k, f) { if (k !== "terpilih" && !SEED_READY) return '<i class="sk n"></i>'; var r = segRowsAll(k); return (f ? r.filter(f) : r).length; };
   var terp = segRowsAll("terpilih").slice().sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); }).slice(0, 5);
   var name = fullName(), d = new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   var R = cget("mk_res", {}), pend = pendingCount();
   var step = function (key, label, done) { return '<li class="row between"><span>' + label + '</span><span class="' + (done ? "chip ok" : "muted") + '">' + (done ? "✓ " + fmtTime(done) : t("not_yet")) + "</span></li>"; };
   var todayPack = (R.content || {})[today()];
+  var flowDone = [R.ideas, R.research, R.plan, todayPack, R.ads].filter(function (x) { return x && x.savedAt; }).length;
   $("#main").innerHTML =
     '<section class="hero"><div class="hero-bg"></div><div class="hero-in">' + heroBadge() +
     '<div class="hero-txt"><div class="hello">' + greeting() + ',</div><h1 class="who">' + esc(name) + '</h1><div class="sub">' + esc(d) + " · Corporate Marketing, Sponsorship &amp; School</div>" +
-    '<span class="chip glassc">' + t("role_" + roleOf()) + "</span>" + ((me() || {}).title ? ' <span class="small" style="opacity:.85">' + esc(me().title) + "</span>" : "") + "</div></div></section>" +
+    '<span class="chip glassc">' + t("role_" + roleOf()) + "</span>" + ((me() || {}).title ? ' <span class="small" style="opacity:.85">' + esc(me().title) + "</span>" : "") + "</div>" +
+    '<div class="hero-stats">' +
+    '<button class="hs" data-go="terpilih"><span class="hs-n">' + segRowsAll("terpilih").length + '</span><span class="hs-l">⭐ ' + t("nav_terpilih") + "</span></button>" +
+    (canEdit() ? '<button class="hs" data-go="flow"><span class="hs-n">' + flowDone + '<small>/5</small></span><span class="hs-l">🤖 ' + t("nav_flow") + "</span></button>" : "") +
+    '<button class="hs' + (pend ? " warn" : "") + '" data-go="' + (isOwner() ? "owner" : "home") + '"><span class="hs-n">' + pend + '</span><span class="hs-l">✅ ' + t("hs_pending") + "</span></button>" +
+    "</div></div></section>" +
     '<div class="tiles">' +
     '<button class="tile t1" data-go="sekolah" data-sub="smk"><span class="ic">🏫</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori === "SMK"; }) + '</span><span class="l">' + t("tile_smk") + "</span></button>" +
     '<button class="tile t4" data-go="sekolah" data-sub="swasta"><span class="ic">🌏</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori !== "SMK"; }) + '</span><span class="l">' + t("tile_swasta") + "</span></button>" +
@@ -500,6 +569,7 @@ function segRows(kind) {
 function renderSeg() {
   var kind = view, cfg = SEG[kind], ui = segState(kind);
   if (cfg.subs && !sub) sub = cfg.subs[0].id;
+  if (kind !== "terpilih" && !SEED_READY) { $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_" + kind) + '</h1><div class="muted small">' + t("desc_" + kind) + "</div></div></div>" + seedSkeleton(); return; }
   var R = segRows(kind), rows = R.rows;
   var opts = function (k) { var seen = {}; R.base.forEach(function (r) { var v = String(r[k] || "").trim(); if (v) seen[v] = (seen[v] || 0) + 1; }); return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b); }).map(function (v) { return '<option value="' + esc(v) + '" ' + (ui.f[k] === v ? "selected" : "") + ">" + esc(v) + " (" + seen[v] + ")</option>"; }).join(""); };
   $("#main").innerHTML =
@@ -507,15 +577,16 @@ function renderSeg() {
     (cfg.subs ? '<div class="subtabs">' + cfg.subs.map(function (s) { return '<button data-go="' + kind + '" data-sub="' + s.id + '" class="' + (s.id === sub ? "active" : "") + '">' + t("sub_" + s.id) + "</button>"; }).join("") + "</div>" : "") +
     '<div class="filters"><input type="search" id="segQ" placeholder="' + esc(t("search_ph")) + '" value="' + esc(ui.q) + '">' +
     R.fkeys.map(function (k) { return '<select data-f="' + k + '"><option value="">' + t("f_" + k) + ": " + t("all") + "</option>" + opts(k) + "</select>"; }).join("") +
-    (ui.q || Object.keys(ui.f).some(function (k) { return ui.f[k]; }) ? '<button class="btn sm ghost" id="segClear">' + t("clear") + "</button>" : "") + "</div>" +
-    '<div class="small muted" style="margin:0 2px 8px">' + t("n_records", { n: rows.length }) + (rows.length !== R.base.length ? " " + t("of_n", { n: R.base.length }) : "") + "</div>" +
-    (!rows.length ? '<div class="empty">' + t("no_records") + (kind === "terpilih" ? " " + t("terp_hint") : "") + "</div>" :
-      '<div class="reclist">' + rows.slice(0, ui.limit).map(function (r) { return segRow(kind, r); }).join("") + "</div>" + (rows.length > ui.limit ? '<div style="text-align:center;margin:12px 0"><button class="btn" id="segMore">' + t("show_more", { n: rows.length - ui.limit }) + "</button></div>" : ""));
+    '<button class="btn sm ghost" id="segClear"' + (ui.q || Object.keys(ui.f).some(function (k) { return ui.f[k]; }) ? "" : " hidden") + ">" + t("clear") + "</button></div>" +
+    '<div id="segBody">' + segBodyHtml(kind, R, ui) + "</div>";
   var main = $("#main");
-  var segT; $("#segQ").oninput = function (e) { ui.q = e.target.value; ui.limit = 60; clearTimeout(segT); segT = setTimeout(function () { renderSeg(); var q = $("#segQ"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 140); };
+  var segT; $("#segQ").oninput = function (e) {
+    ui.q = e.target.value; ui.limit = 60; clearTimeout(segT);
+    segT = setTimeout(function () { R = segRows(kind); rows = R.rows; $("#segBody").innerHTML = segBodyHtml(kind, R, ui); $("#segClear").hidden = !(ui.q || Object.keys(ui.f).some(function (k) { return ui.f[k]; })); bindMore(); }, 120);
+  };
   $$("select[data-f]", main).forEach(function (sel) { sel.onchange = function () { ui.f[sel.getAttribute("data-f")] = sel.value; ui.limit = 60; renderSeg(); }; });
   var cl = $("#segClear"); if (cl) cl.onclick = function () { ui.q = ""; ui.f = {}; renderSeg(); };
-  var more = $("#segMore"); if (more) more.onclick = function () { ui.limit += 100; renderSeg(); };
+  var bindMore = function () { var more = $("#segMore"); if (more) more.onclick = function () { ui.limit += 100; $("#segBody").innerHTML = segBodyHtml(kind, R, ui); bindMore(); }; }; bindMore();
   if ($("#segAdd")) $("#segAdd").onclick = function () { segForm(kind, R.sc ? R.sc.def : {}); };
   var ai = $("#segAiBtn"); if (ai) ai.onclick = function () { segAiModal(kind); };
   $("#segCsv").onclick = function () {
@@ -528,23 +599,29 @@ function renderSeg() {
     var rec = e.target.closest(".rec[data-id]"); if (rec) segDetail(kind, rec.getAttribute("data-id"));
   };
 }
+function segBodyHtml(kind, R, ui) {
+  var rows = R.rows;
+  return '<div class="small muted" id="segCount" style="margin:0 2px 8px">' + t("n_records", { n: rows.length }) + (rows.length !== R.base.length ? " " + t("of_n", { n: R.base.length }) : "") + "</div>" +
+    (!rows.length ? '<div class="empty">' + t("no_records") + (kind === "terpilih" ? " " + t("terp_hint") : "") + "</div>" :
+      '<div class="reclist">' + rows.slice(0, ui.limit).map(function (r) { return segRow(kind, r); }).join("") + "</div>" + (rows.length > ui.limit ? '<div style="text-align:center;margin:12px 0"><button class="btn" id="segMore">' + t("show_more", { n: rows.length - ui.limit }) + "</button></div>" : ""));
+}
 function segRow(kind, r) {
   var cfg = SEG[kind], web = r[cfg.webKey || "laman"], meta = cfg.meta(r);
   return '<div class="rec" data-id="' + esc(r.id) + '"><div><div class="ttl">' + esc(cfg.ttl(r)) + (r._local ? ' <span class="chip local">' + t("local") + "</span>" : "") + '</div><div class="sub">' + esc(cfg.sbt(r)) + "</div></div>" +
-    '<div class="acts">' + (cfg.statusKey ? '<span class="status ' + esc(String(r[cfg.statusKey] || "Dicadang").split(" ")[0]) + '">' + esc(stLabel(r[cfg.statusKey] || "Dicadang")) + "</span>" : "") + (r.telefon ? '<a class="btn sm" href="' + esc(telHref(r.telefon)) + '" title="' + esc(r.telefon) + '">📞</a>' : "") + (web ? '<a class="btn sm" href="' + esc(linkify(web)) + '" target="_blank" rel="noopener">🔗</a>' : "") + "</div>" +
+    '<div class="acts">' + (cfg.statusKey ? '<span class="status ' + esc(String(r[cfg.statusKey] || "Dicadang").split(" ")[0]) + '">' + esc(stLabel(r[cfg.statusKey] || "Dicadang")) + "</span>" : "") + (r.telefon ? '<a class="btn sm" href="' + esc(telHref(r.telefon)) + '" title="' + esc(r.telefon) + '">📞</a>' : "") + (web ? '<a class="btn sm" href="' + esc(linkify(web)) + '" target="_blank" rel="noopener noreferrer">🔗</a>' : "") + "</div>" +
     (meta.length ? '<div class="meta">' + meta.map(function (m) { return '<span class="chip">' + esc(String(m).length > 90 ? String(m).slice(0, 90) + "…" : m) + "</span>"; }).join("") + "</div>" : "") + "</div>";
 }
 function segDetail(kind, id) {
   var cfg = SEG[kind], r = segRowsAll(kind).filter(function (x) { return x.id === id; })[0]; if (!r) return;
   var kv = cfg.fields.filter(function (f) { return r[f.k]; }).map(function (f) {
     var v = r[f.k];
-    if (f.k === "laman" || f.k === "link") v = '<a href="' + esc(linkify(v)) + '" target="_blank" rel="noopener">' + esc(v) + "</a>";
+    if (f.k === "laman" || f.k === "link") v = '<a href="' + esc(linkify(v)) + '" target="_blank" rel="noopener noreferrer">' + esc(v) + "</a>";
     else if (f.k === "telefon") v = '<a href="' + esc(telHref(v)) + '">' + esc(v) + "</a>";
     else if (f.k === "emel") v = '<a href="mailto:' + esc(v) + '">' + esc(v) + "</a>";
     else v = esc(v).replace(/\n/g, "<br>");
     return "<b>" + t("f_" + f.k) + "</b><div>" + v + "</div>";
   }).join("");
-  if (r.sumber && /^https?:/.test(r.sumber)) kv += "<b>" + t("f_sumber") + '</b><div><a href="' + esc(r.sumber) + '" target="_blank" rel="noopener">' + esc(r.sumber.length > 60 ? r.sumber.slice(0, 60) + "…" : r.sumber) + "</a></div>";
+  if (r.sumber && /^https?:/.test(r.sumber)) kv += "<b>" + t("f_sumber") + '</b><div><a href="' + esc(r.sumber) + '" target="_blank" rel="noopener noreferrer">' + esc(r.sumber.length > 60 ? r.sumber.slice(0, 60) + "…" : r.sumber) + "</a></div>";
   openModal('<div class="head"><div><h2>' + esc(cfg.ttl(r)) + '</h2><div class="muted small">' + esc(cfg.sbt(r)) + '</div></div></div><div class="kv">' + kv + "</div>" + (r.updatedAt ? '<div class="small muted" style="margin-top:12px">' + t("updated") + " " + fmtTime(r.updatedAt) + "</div>" : "") +
     (canEdit() ? '<div class="row wrap" style="margin-top:14px"><button class="btn primary" id="dEdit">' + t("edit") + "</button>" + (cfg.extraBtn ? cfg.extraBtn(r) : "") + '<button class="btn bad" id="dDel">' + t("delete") + "</button></div>" : ""), function (el) {
       if (!$("#dEdit", el)) return;
@@ -603,7 +680,7 @@ function segAiModal(kind) {
 
 // ---------- pautan AI (salin prompt + buka) ----------
 function aiLinks(id) {
-  return '<div class="row wrap ailinks" id="' + id + '"><button class="btn sm primary" data-ai="copy">⧉ ' + t("copy_prompt") + '</button><a class="btn sm" data-ai="claude" target="_blank" rel="noopener">Claude ↗</a><a class="btn sm" data-ai="chatgpt" target="_blank" rel="noopener">ChatGPT ↗</a><a class="btn sm" data-ai="gemini" target="_blank" rel="noopener">Gemini ↗</a></div><div class="small muted" style="margin-top:6px">' + t("open_hint") + "</div>";
+  return '<div class="row wrap ailinks" id="' + id + '"><button class="btn sm primary" data-ai="copy">⧉ ' + t("copy_prompt") + '</button><a class="btn sm" data-ai="claude" target="_blank" rel="noopener noreferrer">Claude ↗</a><a class="btn sm" data-ai="chatgpt" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a><a class="btn sm" data-ai="gemini" target="_blank" rel="noopener noreferrer">Gemini ↗</a></div><div class="small muted" style="margin-top:6px">' + t("open_hint") + "</div>";
 }
 function bindAiLinks(root, id, getPrompt) {
   var box = $("#" + id, root); if (!box) return;
@@ -662,15 +739,9 @@ function renderAgent() {
   if (aiUrl() && canEdit()) {
     // Panel utama: jana terus dengan AI (proksi Apps Script) dan simpan hasil serta-merta.
     $("#main .page-head").insertAdjacentHTML("afterend", '<div class="panel ai-go"><div class="ai-go-txt"><h2>⚡ ' + t("ai_go_title") + '</h2><div class="small">' + t("ai_go_desc") + '</div></div><button class="btn primary ai-go-btn" id="aiRun">⚡ ' + t("ai_go_btn") + "</button></div>");
-    $("#aiRun").onclick = function () {
-      var b = $("#aiRun"), label = b.textContent, t0 = 0, started = false;
-      var tick = setInterval(function () {
-        if (!document.body.contains(b)) return clearInterval(tick);
-        if (b.disabled) { if (!started) { started = true; t0 = Date.now(); } b.textContent = "⏳ " + t("ai_go_busy") + " " + Math.round((Date.now() - t0) / 1000) + "s"; }
-        else if (started) { clearInterval(tick); b.textContent = label; }
-      }, 500);
-      aiRun($("#prompt").value, function (txt) { $("#reply").value = txt; $("#saveReply").click(); });
-    };
+    var job = jobOf(agent, cDate);
+    if (job) { var gb = $("#aiRun"); gb.disabled = true; gb.classList.add("is-busy"); gb.innerHTML = "⏳ " + t("ai_go_busy") + ' <span data-job="' + esc(jobKey(agent, cDate)) + '">' + Math.round((Date.now() - job.t0) / 1000) + "s</span>"; $("#main .ai-go-txt .small").textContent = t("job_bg"); }
+    $("#aiRun").onclick = function () { startJob(agent, cDate, $("#prompt").value); };
   }
   if (agent === "ideas") {
     var anc = $("#main .ai-go");
@@ -680,10 +751,7 @@ function renderAgent() {
   var cd = $("#cDate"); if (cd) cd.onchange = function () { cDate = cd.value || today(); render(); };
   $("#saveReply").onclick = function () {
     var raw = $("#reply").value.trim(); if (!raw) return toast(t("paste_first"), true);
-    var data = parseAiJson(raw, false), res = cget("mk_res", {}), item = { savedAt: new Date().toISOString(), raw: raw, data: data };
-    if (agent === "content") { res.content = res.content || {}; if (data) data.date = data.date || cDate; res.content[cDate] = item; } else res[agent] = item;
-    cset("mk_res", res);
-    if (data && (agent === "plan" || agent === "ads")) queueDecisions(agent, data);
+    var data = saveResult(agent, cDate, raw);
     toast(data ? t("saved") : t("saved_raw"), !data); render();
   };
   var cl = $("#clearRes"); if (cl) cl.onclick = function () { if (!confirm(t("confirm_clear"))) return; var res = cget("mk_res", {}); if (agent === "content") delete (res.content || {})[cDate]; else delete res[agent]; cset("mk_res", res); render(); };
@@ -697,7 +765,7 @@ function ideaLinksHtml(q) {
   var tt = true, ig = true, fb = true;
   // Meta Ad Library: contoh iklan FB/IG yang sedang aktif di Malaysia (laman awam Meta, tiada akaun atau token diperlukan)
   var adlib = function (k, video) { return "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=MY&media_type=" + (video ? "video" : "all") + "&search_type=keyword_exact_phrase&q=" + encodeURIComponent(k); };
-  var a = function (href, lab, cls) { return '<a class="btn sm ' + cls + '" href="' + esc(href) + '" target="_blank" rel="noopener">' + lab + " ↗</a>"; };
+  var a = function (href, lab, cls) { return '<a class="btn sm ' + cls + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + lab + " ↗</a>"; };
   var tag = function (k) { return k.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, ""); };
   return (kws.length ? kws.map(function (k) {
     var h = tag(k), e = encodeURIComponent(k);
@@ -923,14 +991,19 @@ function staffForm() {
 
 // ---------- mula ----------
 function boot() {
+  if (window.top !== window.self) { try { window.top.location = window.self.location.href; } catch (e) { document.body.innerHTML = ""; } return; }
+  k_photos_fix();
   document.documentElement.lang = LANG === "en" ? "en" : "ms"; document.title = t("app_title");
   if (localStorage.getItem("mk_menu_closed") && !window.matchMedia("(max-width: 899px)").matches) document.body.classList.add("menu-closed");
   $("#sideLogo").innerHTML = logoHtml("sm");
   fromHash();
-  var kinds = ["sekolah", "sponsorship", "agensi"], D = window.SEED_DATA;
-  if (!D) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>data.js</small></div>"; renderChrome(); return; }
-  kinds.forEach(function (k) { SEED[k] = D[k] || []; });
   if (me()) { $("#app").hidden = false; render(); loadPhotos(); } else showLogin();
+  loadSeed().then(function () { if (me() && !$("#app").hidden && needsSeed(view)) render(); }).catch(function () {
+    if (!me() || $("#app").hidden || !needsSeed(view)) return;
+    $("#main").insertAdjacentHTML("afterbegin", '<div class="panel warn">' + t("load_fail") + ' <button class="btn sm" id="seedRetry">' + t("retry") + "</button></div>");
+    $("#seedRetry").onclick = function () { loadSeed().then(render).catch(function () { toast(t("net_fail"), true); }); };
+  });
+  setInterval(jobTick, 1000);
   ["mk_ideas", "mk_meta_q", "mk_st_meta"].forEach(function (k) { localStorage.removeItem(k); }); // sisa Sambungan Meta (dibuang v3.12)
   if (!$("#busyBar")) document.body.insertAdjacentHTML("afterbegin", '<div id="busyBar" hidden></div>');
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {

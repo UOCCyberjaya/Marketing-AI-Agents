@@ -60,9 +60,12 @@ function doGet(e) {
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
 // POST JSON {action, payload, token} -> JSON {ok, data | error}. Dipanggil oleh laman web (fetch, text/plain -> tiada preflight CORS).
+var MAX_BODY = 8 * 1024 * 1024; // gambar penuh ~6 MB + ruang; lebih besar ditolak (elak serangan muatan besar)
 function doPost(e) {
-  var body = {};
-  try { body = JSON.parse((e && e.postData && e.postData.contents) || "{}"); } catch (err) {}
+  var body = {}, raw = (e && e.postData && e.postData.contents) || "{}";
+  if (raw.length > MAX_BODY) return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "Permintaan terlalu besar" })).setMimeType(ContentService.MimeType.JSON);
+  try { body = JSON.parse(raw); } catch (err) {}
+  if (!body || typeof body !== "object" || Array.isArray(body)) body = {};
   var out;
   // Laman statik (docs/ v3) memanggil proksi AI dengan {id, pw, prompt} atau {aiAction, id, pw, ...}; jawapan rata {ok, text|data, error}.
   if (body.aiAction || (body.prompt != null && !body.action)) {
@@ -886,11 +889,17 @@ function segAi_(kind, query) {
 // ======================================================================
 var AI_DAILY_LIMIT_DEFAULT = 30;
 function aiProxy_(b) {
-  if (b.aiAction === "photos") return { ok: true, data: photoThumbs_() }; // thumbnail avatar semua staf (tanpa kata laluan)
+  if (b.aiAction === "ping") return { ok: true, data: { t: Date.now() } }; // panaskan pelayan semasa skrin log masuk (tiada kerja lain)
+  if (b.aiAction === "photos") { // thumbnail avatar semua staf (tanpa kata laluan); ver sama = tiada perubahan, jawapan kecil
+    var pv = photoVer_();
+    if (b.ver && String(b.ver) === pv) return { ok: true, same: true, ver: pv };
+    return { ok: true, data: photoThumbs_(), ver: pv };
+  }
   var s = aiAuth_(b.id, b.pw);
   if (b.aiAction === "photoSet" || b.aiAction === "photoDel" || b.aiAction === "photoFull") return photoAction_(s, b);
   var props = PropertiesService.getScriptProperties();
   var act = b.aiAction || "run";
+  if (["status", "setKey", "testKey", "pwSet", "run"].indexOf(act) < 0) throw new Error("Tindakan tidak dikenali");
   if (act === "status") {
     return { ok: true, data: { hasKey: !!getApiKey_(), keyHint: aiKeyHint_(), model: aiModel_(), models: MODELS, limit: aiLimit_(), used: aiUsed_(s.id), role: s.role } };
   }
@@ -927,9 +936,11 @@ function aiProxy_(b) {
   if (prompt.length > 60000) throw new Error("Prompt terlalu panjang");
   var used = aiUsed_(s.id);
   if (used >= aiLimit_()) throw new Error("Had harian " + aiLimit_() + " permintaan AI telah dicapai. Cuba esok.");
-  // effort medium: jawapan lebih pantas (kurang token berfikir) dengan kualiti yang mencukupi; model yang tidak menyokong effort akan cuba semula tanpanya
-  var opts = { system: "Follow the user's instructions exactly. When a JSON format is requested, reply with valid JSON only, no code fences.", user: prompt, maxTokens: 8000, model: aiModel_(), effort: "medium" };
-  if (/use web search/i.test(prompt)) opts.tools = [{ type: "web_search_20260209", name: "web_search", max_uses: 2 }];
+  // effort: "low" untuk tugasan tanpa carian web (lebih pantas, kurang token berfikir); "medium" bila perlu carian web (riset/idea).
+  // Model yang tidak menyokong effort akan cuba semula tanpanya.
+  var web = /use web search/i.test(prompt);
+  var opts = { system: "Follow the user's instructions exactly. When a JSON format is requested, reply with valid JSON only, no code fences.", user: prompt, maxTokens: 8000, model: aiModel_(), effort: web ? "medium" : "low" };
+  if (web) opts.tools = [{ type: "web_search_20260209", name: "web_search", max_uses: 2 }];
   var res = claudeAsk_(opts);
   aiCount_(s.id, used + 1);
   return { ok: true, text: res.text, model: res.model, usage: res.usage };
@@ -965,9 +976,19 @@ function aiStaff_(fresh) {
   c.put("AI_STAFF", JSON.stringify(list), 3600);
   return list;
 }
+// Kunci akaun 15 minit selepas 8 cubaan kata laluan salah (halang teka kata laluan secara automatik)
+var AUTH_MAX_FAIL = 8, AUTH_LOCK_S = 900;
+function aiFailKey_(id) { return "AIFAIL_" + String(id).toLowerCase(); }
 function aiAuth_(id, pw) {
-  id = String(id || "").trim(); pw = String(pw || "");
+  id = String(id || "").trim().slice(0, 40); pw = String(pw || "").slice(0, 200);
   if (!id || !pw) throw new Error("Kata laluan diperlukan");
+  if (!/^[\w.\-]+$/.test(id)) throw new Error("Staf tidak dikenali");
+  var fc = CacheService.getScriptCache(), fails = Number(fc.get(aiFailKey_(id))) || 0;
+  if (fails >= AUTH_MAX_FAIL) throw new Error("Terlalu banyak cubaan kata laluan salah. Cuba lagi dalam 15 minit.");
+  try { var s0 = aiAuthCheck_(id, pw); if (fails) fc.remove(aiFailKey_(id)); return s0; }
+  catch (err) { if (/Kata laluan salah/.test(err.message)) fc.put(aiFailKey_(id), String(fails + 1), AUTH_LOCK_S); throw err; }
+}
+function aiAuthCheck_(id, pw) {
   var find = function (list) { return list.filter(function (x) { return x.id.toLowerCase() === id.toLowerCase(); })[0]; };
   var s = find(aiStaff_());
   if (!s || !s.ph) { s = find(aiStaff_(true)); if (!s || !s.ph) throw new Error("Staf tidak dikenali"); } // staf baharu: baca semula config.js
@@ -1013,6 +1034,14 @@ function photoPut_(key, dataUrl) {
   sh.getRange(row, 1, 1, 3 + parts.length).setValues([[key, new Date().toISOString(), parts.length].concat(parts)]);
 }
 function photoDel_(key) { photoRows_().filter(function (r) { return r.key === key; }).reverse().forEach(function (r) { photoSheet_().deleteRow(r.row); }); }
+// Versi set gambar: berubah setiap kali gambar ditukar/dipadam (pelayar simpan versi; muat turun semula hanya bila berubah)
+function photoVer_() {
+  var c = CacheService.getScriptCache(), v = c.get("PHOTO_VER");
+  if (v) return v;
+  v = PropertiesService.getScriptProperties().getProperty("PHOTO_VER") || "1";
+  c.put("PHOTO_VER", v, 21600); return v;
+}
+function photoBump_() { var v = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); PropertiesService.getScriptProperties().setProperty("PHOTO_VER", v); CacheService.getScriptCache().put("PHOTO_VER", v, 21600); }
 function photoThumbs_() {
   var c = CacheService.getScriptCache(), hit = cacheGet_("PHOTO_THUMBS");
   if (hit) return hit;
@@ -1026,13 +1055,13 @@ function photoAction_(s, b) {
   if (target !== s.id && s.role !== "owner") throw new Error("Hanya Owner boleh menukar gambar staf lain");
   if (!aiStaff_().some(function (x) { return x.id === target; })) throw new Error("Staf tidak dikenali");
   if (b.aiAction === "photoFull") { var f = photoRows_().filter(function (r) { return r.key === target + "|full"; })[0]; return { ok: true, data: { src: f ? f.data : "" } }; }
-  if (b.aiAction === "photoDel") { photoDel_(target + "|thumb"); photoDel_(target + "|full"); cacheDrop_("PHOTO_THUMBS"); return { ok: true, data: {} }; }
+  if (b.aiAction === "photoDel") { photoDel_(target + "|thumb"); photoDel_(target + "|full"); cacheDrop_("PHOTO_THUMBS"); photoBump_(); return { ok: true, data: {} }; }
   var thumb = String(b.thumb || ""), full = String(b.full || "");
   if (!/^data:image\/(jpeg|png|webp);base64,/.test(thumb) || !/^data:image\/(jpeg|png|webp);base64,/.test(full)) throw new Error("Format gambar tidak sah");
   if (thumb.length > 300000) throw new Error("Thumbnail terlalu besar");
   if (full.length > 6000000) throw new Error("Gambar terlalu besar (had ~4 MB)");
   photoPut_(target + "|thumb", thumb); photoPut_(target + "|full", full);
-  cacheDrop_("PHOTO_THUMBS");
+  cacheDrop_("PHOTO_THUMBS"); photoBump_();
   return { ok: true, data: { src: thumb } };
 }
 
