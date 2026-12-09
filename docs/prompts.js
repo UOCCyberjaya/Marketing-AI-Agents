@@ -24,18 +24,6 @@ function todayISO() { var d = new Date(); return d.getFullYear() + "-" + String(
 
 // Penapis isu sensitif (peraturan SPM): post yang menyentuh isu kebocoran SPM 2026 tidak dijadikan idea
 var SENSITIVE_RE = /bocor|kebocoran|\bleak|spm\s*2026|#spm\b/i;
-// metaText: ringkasan data Instagram (halaman Idea Content, melalui Sambungan Meta) untuk dimasukkan ke prompt
-function metaText(m, max) {
-  if (!m || !m.items || !m.items.length) return "";
-  var lab = { own: "our account", tag: "hashtag #", rival: "competitor @" };
-  var items = m.items.filter(function (x) { return !SENSITIVE_RE.test(x.caption || ""); }).sort(function (a, b) { return b.score - a.score; }).slice(0, max || 25);
-  var acc = (m.accounts || []).map(function (a) { return "@" + a.username + ": " + a.followers + " followers, " + a.posts + " posts, avg engagement " + a.avgEng + "/post"; });
-  return "Fetched " + String(m.fetchedAt || "").slice(0, 16).replace("T", " ") + (m.acct && m.acct.igUser ? " (our account @" + m.acct.igUser + ", " + m.acct.followers + " followers)" : "") + "\n" +
-    (acc.length ? "Competitor accounts:\n" + acc.join("\n") + "\n" : "") +
-    "Top posts by engagement (likes + 3 x comments):\n" + items.map(function (x, i) {
-      return (i + 1) + ". [" + (lab[x.src] || x.src) + (x.src === "own" ? "" : x.key) + "] " + x.type + ", " + (x.likes == null ? "likes hidden" : x.likes + " likes") + ", " + x.comments + " comments, " + String(x.ts).slice(0, 10) + " - " + String(x.caption || "").replace(/\s+/g, " ").slice(0, 180) + (x.url ? " (" + x.url + ")" : "");
-    }).join("\n");
-}
 function profileText(p) {
   return [
     "Brand: " + (p.brand || "(not filled in)"),
@@ -64,17 +52,16 @@ function jsonOf(x) { return JSON.stringify(x, null, 1); }
 // ctx: {profile, res:{research,plan,content:{date:...},ads}, metrics, decisions, filmed, notes, bigBudgetRM}
 var PROMPTS = {
   ideas: function (c) {
-    var p = c.profile, data = metaText(c.meta, 30), r = c.res.ideas, q = c.ideaQ || {};
-    var plats = (q.plats && q.plats.length ? q.plats : ["TikTok", "Instagram"]).join(" and ");
+    var p = c.profile, r = c.res.ideas, q = c.ideaQ || {};
+    var plats = (q.plats && q.plats.length ? q.plats : ["TikTok", "Instagram", "Facebook"]).join(", ");
     var kws = String(q.kw || "").split(",").map(function (x) { return x.trim(); }).filter(function (x) { return x && !SENSITIVE_RE.test(x); });
-    var sys = "You are the Content Ideas agent. Your job is only to find inspiration: what is trending right now on " + plats + " in Malaysia that this business could adapt. Use web search (if your tool has it) to find this week's trending formats, hashtags, sounds/songs, challenges and viral video styles on " + plats + " (for example TikTok Creative Center, TikTok/Instagram newsroom posts, Malaysian marketing and news sites), focusing on what students aged 16-20 and their parents watch. Cite the source (site name or URL) for every trend; if you cannot browse, say so in the summary and mark items as unverified. Use the team's own notes and any Instagram data as extra evidence. Never copy someone else's video: take the pattern (format, hook style, pacing, sound) and turn it into an original idea for our brand, audience and USP. Each idea must name its platform and be filmable by one content creator with a phone in under 45 minutes. " + langRule(p.language);
+    var sys = "You are the Content Ideas agent. Your job is only to find inspiration: what is trending right now on " + plats + " in Malaysia that this business could adapt. Use web search (if your tool has it) to find this week's trending formats, hashtags, sounds/songs, challenges and viral video styles on " + plats + " (for example TikTok Creative Center, Meta Ad Library ads running in Malaysia, TikTok/Instagram/Facebook newsroom posts, Malaysian marketing and news sites), focusing on what students aged 16-20 and their parents watch. Cite the source (site name or URL) for every trend; if you cannot browse, say so in the summary and mark items as unverified. Use the team's own notes as extra evidence. Never copy someone else's video: take the pattern (format, hook style, pacing, sound) and turn it into an original idea for our brand, audience and USP. Each idea must name its platform and be filmable by one content creator with a phone in under 45 minutes. " + langRule(p.language);
     var user = [
       "Today: " + todayISO(),
       "Business profile:\n" + profileText(p),
       "Platforms to search: " + plats,
       "Keywords / hashtags the team is interested in: " + (kws.length ? kws.join(", ") : "none - choose relevant ones yourself"),
       "Ideas the team found while browsing (links, hooks, sounds):\n" + (String(c.ideaNotes || "").trim() || "None"),
-      "Instagram data (optional, Meta Graph API):\n" + (data || "None"),
       "Previous ideas (do not repeat):\n" + (r && r.data ? (r.data.ideas || []).map(function (x) { return "- " + x.title; }).join("\n") : "None"),
       "Give 8-10 ideas across " + ((p.platforms || []).join(", ") || "TikTok, Instagram, Facebook") + "."
     ].join("\n\n");
@@ -84,7 +71,6 @@ var PROMPTS = {
     var p = c.profile;
     var sys = "You are the Research agent for a small business marketing team in " + (p.location || "Malaysia") + ". Today is " + todayISO() + ". Use web search (if your tool has it) to find what is trending this week and what people are searching for, relevant to this business. Be concrete and recent. Cite the source (site name or URL) for every finding. If you cannot browse the web, say so in the summary and base your answer on what you know, marking items as unverified. " + langRule(p.language);
     var user = "Business profile:\n" + profileText(p) + "\n\nFind: (1) 4-6 current trends/formats on " + (p.platforms || []).join(", ") + " relevant to this business, (2) 5-8 search queries people type for this kind of product/service in " + (p.location || "Malaysia") + ", (3) what competitors are doing, (4) opportunities for this week, (5) 5 hook lines, (6) things to avoid." +
-      (c.meta && c.meta.items ? "\n\nReal Instagram data (Meta Graph API) - use it as evidence for trends and competitor moves, citing the post URL:\n" + metaText(c.meta, 20) : "") +
       (c.res.ideas && c.res.ideas.data ? "\n\nContent ideas from the Ideas agent:\n" + jsonOf({ patterns: c.res.ideas.data.patterns, ideas: (c.res.ideas.data.ideas || []).map(function (x) { return x.title + " - " + x.hook; }) }) : "");
     return assemble(sys, user, "research");
   },
@@ -113,7 +99,7 @@ var PROMPTS = {
       "Business profile:\n" + profileText(p),
       "Weekly plan and brief:\n" + (plan && plan.data ? jsonOf(plan.data) : "No plan yet - create a sensible day of content from the profile."),
       "Research hooks/trends:\n" + (r && r.data ? jsonOf({ hooks: r.data.hooks, trends: r.data.trends, avoid: r.data.avoid }) : "None"),
-      "Content ideas from the Ideas agent (based on real Instagram posts):\n" + (c.res.ideas && c.res.ideas.data ? jsonOf({ patterns: c.res.ideas.data.patterns, ideas: c.res.ideas.data.ideas, hashtags: c.res.ideas.data.hashtags, best_times: c.res.ideas.data.best_times }) : "None"),
+      "Content ideas from the Ideas agent (trends on TikTok, Instagram and Facebook):\n" + (c.res.ideas && c.res.ideas.data ? jsonOf({ patterns: c.res.ideas.data.patterns, ideas: c.res.ideas.data.ideas, hashtags: c.res.ideas.data.hashtags, best_times: c.res.ideas.data.best_times }) : "None"),
       "Recent content (avoid repeating):\n" + (recent.length ? recent.join("\n") : "None")
     ].join("\n\n");
     return assemble(sys, user, "content");

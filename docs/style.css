@@ -318,19 +318,6 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .ex-vid video { width: 100%; max-height: 520px; aspect-ratio: 9 / 16; background: #1d1430; border-radius: 12px; display: block; }
 .ex-vid figcaption { font-size: 13px; margin-top: 6px; color: var(--muted); }
 
-/* v3.9 - Idea Content: data Instagram melalui Sambungan Meta */
-.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 4px; }
-.chk input { width: 18px; height: 18px; }
-.ig-filter { margin: 12px 0 4px; }
-.ig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
-.ig-card { border: 1px solid var(--line, #e4dcf0); border-radius: 14px; padding: 12px; background: var(--card, #fff); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.ig-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.ig-cap { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; flex: 1; }
-.ig-stats { font-weight: 700; font-size: 14px; }
-.chip.ig-own { background: #e6f6ee; color: #146c43; }
-.chip.ig-tag { background: #eaf0ff; color: #2747a8; }
-.chip.ig-rival { background: #fff1e0; color: #8a4b00; }
-
 /* v3.10 - cari idea TikTok & Instagram */
 .idea-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px dashed var(--line); }
 .idea-row:first-child { border-top: 0; }
@@ -338,8 +325,6 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .idea-row .btn.tt { border-color: #25f4ee; box-shadow: inset 3px 0 0 #fe2c55; }
 .idea-row .btn.ig { border-color: #f3b1cf; box-shadow: inset 3px 0 0 #c13584; }
 .idea-row.cc { background: var(--soft); border-radius: 12px; padding: 8px 10px; margin-top: 6px; border-top: 0; }
-.meta-adv { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
-.meta-adv > summary { cursor: pointer; font-size: 15px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* v3.11 - maklum balas pantas: bar sibuk, butang sibuk, notis versi baharu */
 #busyBar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 200; background: linear-gradient(90deg, transparent, #a855f7, #ec4899, transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: busyMove 1s linear infinite; pointer-events: none; }
@@ -350,3 +335,8 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .upd-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 120; display: flex; gap: 10px; align-items: center; background: #231640; color: #fff; padding: 10px 12px 10px 16px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 14px; max-width: calc(100% - 24px); }
 @media (prefers-reduced-motion: reduce) { #busyBar, .btn.is-busy::after { animation-duration: 3s; } }
+
+/* v3.12 - pautan Meta Ad Library */
+.idea-row .btn.meta { border-color: #b9cdfa; box-shadow: inset 3px 0 0 #0866ff; }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 4px; }
+.chk input { width: 18px; height: 18px; }

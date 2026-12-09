@@ -386,7 +386,7 @@ function aiCall(payload, cb, quiet) {
   withPw(function (pw) {
     if (btn) { btn.disabled = true; btn.classList.add("is-busy"); }
     var done = function () { if (btn) { btn.disabled = false; btn.classList.remove("is-busy"); } };
-    var read = /^(status|metaStatus|photos|photoFull|metaIdeas)$/.test(payload.aiAction || "");
+    var read = /^(status|photos|photoFull)$/.test(payload.aiAction || "");
     px(Object.assign({ id: u.id, pw: pw }, payload), { retry: read, timeout: payload.aiAction === "photoSet" ? 120000 : 45000, silent: quiet && read })
       .then(function (j) { done(); if (!j.ok) { if (/kata laluan/i.test(j.error || "")) setSessPw(""); if (!quiet) toast(j.error || t("ai_fail"), true); return cb(null, j.error); } setSessPw(pw); cb(j); })
       .catch(function (e) { done(); if (!quiet) toast(netErr(e), true); cb(null, "network"); });
@@ -620,7 +620,7 @@ function bindAiLinks(root, id, getPrompt) {
 
 // ===== AI Marketing =====
 var AGENTS = { ideas: { step: "00", ic: "💡" }, research: { step: "01", ic: "🔎" }, plan: { step: "02", ic: "🗺️" }, content: { step: "03", ic: "✍️" }, ads: { step: "05", ic: "📣" } };
-function ctx() { var p = P(); return { profile: p, res: cget("mk_res", {}), metrics: cget("mk_metrics", []), decisions: cget("mk_dec", []), filmed: cget("mk_filmed", {}), notes: cget("mk_cnotes", {}), meta: cget("mk_ideas", null), ideaQ: ideaQ(), ideaNotes: cget("mk_idea_notes", ""), bigBudgetRM: p.bigBudgetRM, date: cDate || today() }; }
+function ctx() { var p = P(); return { profile: p, res: cget("mk_res", {}), metrics: cget("mk_metrics", []), decisions: cget("mk_dec", []), filmed: cget("mk_filmed", {}), notes: cget("mk_cnotes", {}), ideaQ: ideaQ(), ideaNotes: cget("mk_idea_notes", ""), bigBudgetRM: p.bigBudgetRM, date: cDate || today() }; }
 function renderFlow() {
   var R = cget("mk_res", {}), pend = pendingCount();
   var node = function (id, step, human, done, extra) {
@@ -676,8 +676,6 @@ function renderAgent() {
     var anc = $("#main .ai-go");
     if (anc) anc.insertAdjacentHTML("beforebegin", ideaPanelHtml()); else $("#main .page-head").insertAdjacentHTML("afterend", ideaPanelHtml());
     bindIdeas();
-  } else if ((agent === "research" || agent === "content") && c.meta && c.meta.items && c.meta.items.length) {
-    $("#main .page-head").insertAdjacentHTML("afterend", '<div class="panel notice small">' + t("meta_in_prompt", { n: c.meta.items.length, d: fmtTime(c.meta.fetchedAt) }) + ' <a href="#ideas" data-go="ideas"><b>' + t("nav_ideas") + "</b></a></div>");
   }
   var cd = $("#cDate"); if (cd) cd.onchange = function () { cDate = cd.value || today(); render(); };
   $("#saveReply").onclick = function () {
@@ -690,61 +688,36 @@ function renderAgent() {
   };
   var cl = $("#clearRes"); if (cl) cl.onclick = function () { if (!confirm(t("confirm_clear"))) return; var res = cget("mk_res", {}); if (agent === "content") delete (res.content || {})[cDate]; else delete res[agent]; cset("mk_res", res); render(); };
 }
-// ---------- Idea Content: data Instagram melalui Sambungan Meta (proksi Apps Script, token tidak pernah di laman) ----------
-var META_F = "all";
-function metaQ() {
-  var d = (window.APP_CONFIG && APP_CONFIG.profile) || {};
-  return Object.assign({ tags: (d.metaTags || ["sambungbelajar", "kehidupanpelajar", "tipspelajar"]).join(", "), rivals: (d.metaRivals || []).join(", ") }, cget("mk_meta_q", {}));
-}
-function igUrl(u) { return /^https:\/\/(www\.)?instagram\.com\//.test(String(u || "")) ? u : ""; }
-function metaPanelHtml() {
-  var q = metaQ(), m = cget("mk_ideas", null), items = (m && m.items) || [];
-  var safe = items.filter(function (x) { return !SENSITIVE_RE.test(x.caption || ""); }), hidden = items.length - safe.length;
-  var srcLab = function (x) { return x.src === "own" ? t("meta_src_own") : x.src === "tag" ? "#" + x.key : "@" + x.key; };
-  var shown = safe.filter(function (x) { return META_F === "all" || x.src === META_F; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 36);
-  var cnt = function (k) { return safe.filter(function (x) { return k === "all" || x.src === k; }).length; };
-  var ic = { VIDEO: "🎥", IMAGE: "🖼️", CAROUSEL_ALBUM: "🗂️" };
-  var res = !m ? '<div class="empty small">' + t("meta_none") + "</div>" :
-    ((m.errors || []).length ? '<div class="panel warn small"><b>' + t("meta_errs") + '</b><ul class="bul">' + m.errors.map(function (e) { return "<li>" + esc((e.src === "tag" ? "#" : e.src === "rival" ? "@" : "") + e.key) + ": " + esc(e.error) + "</li>"; }).join("") + "</ul></div>" : "") +
-    ((m.accounts || []).length ? '<div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("meta_account") + "</th><th>" + t("meta_followers") + "</th><th>" + t("meta_posts") + "</th><th>" + t("meta_avg") + "</th></tr></thead><tbody>" + m.accounts.map(function (a) { return "<tr><td><b>@" + esc(a.username) + "</b>" + (a.name ? ' <span class="muted small">' + esc(a.name) + "</span>" : "") + "</td><td>" + Number(a.followers).toLocaleString() + "</td><td>" + Number(a.posts).toLocaleString() + "</td><td>" + Number(a.avgEng).toLocaleString() + "</td></tr>"; }).join("") + "</tbody></table></div>" : "") +
-    '<div class="row wrap ig-filter">' + ["all", "tag", "rival"].map(function (k) { return '<button class="btn sm' + (META_F === k ? " primary" : "") + '" data-mf="' + k + '">' + t(k === "all" ? "meta_all" : "meta_src_" + k) + " (" + cnt(k) + ")</button>"; }).join("") + "</div>" +
-    (hidden ? '<div class="small muted" style="margin:6px 0">🛡️ ' + t("meta_hidden", { n: hidden }) + "</div>" : "") +
-    '<div class="ig-grid">' + shown.map(function (x) {
-      var u = igUrl(x.url);
-      return '<div class="ig-card"><div class="ig-top"><span class="chip ig-' + esc(x.src) + '">' + esc(srcLab(x)) + '</span><span class="small muted">' + (ic[x.type] || "📄") + " " + esc(String(x.ts).slice(0, 10)) + '</span></div><div class="ig-cap">' + esc(String(x.caption || "").slice(0, 260)) + '</div><div class="ig-stats">❤ ' + (x.likes == null ? t("meta_likes_hidden") : Number(x.likes).toLocaleString()) + " · 💬 " + Number(x.comments).toLocaleString() + "</div>" + (u ? '<a class="small" href="' + esc(u) + '" target="_blank" rel="noopener">' + t("meta_open") + " ↗</a>" : "") + "</div>";
-    }).join("") + "</div>";
-  return '<details class="meta-adv" id="metaIdeas"' + (m ? " open" : "") + '><summary><b>📡 ' + t("meta_data") + "</b>" + (m ? ' <span class="chip ok">' + t("meta_got", { n: items.length }) + " · " + fmtTime(m.fetchedAt) + (m.cached ? " · " + t("meta_cached") : "") + "</span>" : "") + "</summary>" +
-    '<div class="small muted" style="margin-bottom:10px">' + t("meta_data_desc") + "</div>" +
-    (!aiUrl() ? '<div class="panel warn small">' + t("meta_no_url") + "</div>" : "") +
-    '<div class="grid2"><label class="f"><span>' + t("meta_tags") + '</span><input id="mqTags" value="' + esc(q.tags) + '" placeholder="universitycyberjaya, sambungbelajar"></label><label class="f"><span>' + t("meta_rivals") + '</span><input id="mqRivals" value="' + esc(q.rivals) + '" placeholder="' + esc(t("meta_rivals_ph")) + '"></label></div>' +
-    '<div class="row wrap" style="margin:10px 0"><button class="btn primary" id="mqGo"' + (aiUrl() ? "" : " disabled") + ">🔍 " + t("meta_go") + '</button><button class="btn" id="mqFresh"' + (aiUrl() ? "" : " disabled") + ">↻ " + t("meta_fresh") + "</button></div>" + res + "</details>";
-}
 // Kata kunci & platform untuk cari idea (disimpan dalam pelayar ini)
-function ideaQ() { return Object.assign({ kw: "sambung belajar, kehidupan universiti, tips pelajar, pov pelajar, open day", plats: ["TikTok", "Instagram"] }, cget("mk_idea_q", {})); }
+function ideaQ() { return Object.assign({ kw: "sambung belajar, kehidupan universiti, tips pelajar, pov pelajar, open day", plats: ["TikTok", "Instagram", "Facebook"] }, cget("mk_idea_q", {})); }
 function ideaLinksHtml(q) {
   var kws = String(q.kw || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10);
   var blocked = kws.filter(function (k) { return SENSITIVE_RE.test(k); }); kws = kws.filter(function (k) { return !SENSITIVE_RE.test(k); });
-  var tt = q.plats.indexOf("TikTok") >= 0, ig = q.plats.indexOf("Instagram") >= 0;
+  var tt = q.plats.indexOf("TikTok") >= 0, ig = q.plats.indexOf("Instagram") >= 0, fb = q.plats.indexOf("Facebook") >= 0;
+  // Meta Ad Library: contoh iklan FB/IG yang sedang aktif di Malaysia (laman awam Meta, tiada akaun atau token diperlukan)
+  var adlib = function (k, video) { return "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=MY&media_type=" + (video ? "video" : "all") + "&search_type=keyword_exact_phrase&q=" + encodeURIComponent(k) + (ig && !fb ? "&publisher_platforms[0]=instagram" : fb && !ig ? "&publisher_platforms[0]=facebook" : ""); };
   var a = function (href, lab, cls) { return '<a class="btn sm ' + cls + '" href="' + esc(href) + '" target="_blank" rel="noopener">' + lab + " ↗</a>"; };
   var tag = function (k) { return k.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, ""); };
   return (kws.length ? kws.map(function (k) {
     var h = tag(k), e = encodeURIComponent(k);
     return '<div class="idea-row"><b class="idea-kw">' + esc(k) + "</b>" +
       (tt ? a("https://www.tiktok.com/search?q=" + e, "TikTok " + t("idea_search"), "tt") + (h ? a("https://www.tiktok.com/tag/" + encodeURIComponent(h), "TikTok #" + esc(h), "tt") : "") : "") +
-      (ig ? (h ? a("https://www.instagram.com/explore/tags/" + encodeURIComponent(h) + "/", "IG #" + esc(h), "ig") : "") + a("https://www.instagram.com/explore/search/keyword/?q=" + e, "IG " + t("idea_search"), "ig") : "") + "</div>";
+      (ig ? (h ? a("https://www.instagram.com/explore/tags/" + encodeURIComponent(h) + "/", "IG #" + esc(h), "ig") : "") + a("https://www.instagram.com/explore/search/keyword/?q=" + e, "IG " + t("idea_search"), "ig") : "") +
+      (ig || fb ? a(adlib(k, false), t("idea_meta_ads"), "meta") + a(adlib(k, true), t("idea_meta_video"), "meta") : "") + "</div>";
   }).join("") : '<div class="small muted">' + t("idea_kw_empty") + "</div>") +
   (blocked.length ? '<div class="small muted" style="margin-top:6px">🛡️ ' + t("idea_kw_blocked", { k: blocked.join(", ") }) + "</div>" : "") +
-  (tt ? '<div class="idea-row cc"><b class="idea-kw">' + t("idea_cc") + "</b>" + a("https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en", t("idea_cc_tags"), "tt") + a("https://ads.tiktok.com/business/creativecenter/inspiration/popular/music/pc/en", t("idea_cc_music"), "tt") + a("https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en", t("idea_cc_ads"), "tt") + "</div>" : "");
+  (tt ? '<div class="idea-row cc"><b class="idea-kw">' + t("idea_cc") + "</b>" + a("https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en", t("idea_cc_tags"), "tt") + a("https://ads.tiktok.com/business/creativecenter/inspiration/popular/music/pc/en", t("idea_cc_music"), "tt") + a("https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en", t("idea_cc_ads"), "tt") + "</div>" : "") +
+  (ig || fb ? '<div class="idea-row cc"><b class="idea-kw">' + t("idea_meta") + "</b>" + a(adlib("sambung belajar", true), t("idea_meta_uni"), "meta") + a(adlib("intake", true), t("idea_meta_kolej"), "meta") + a("https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=MY", t("idea_meta_all"), "meta") + "</div>" : "");
 }
 function ideaPanelHtml() {
   var q = ideaQ();
   return '<div class="panel step-panel" id="ideaFind"><div class="head"><h2>🔎 ' + t("idea_find") + "</h2></div>" +
     '<div class="small muted" style="margin-bottom:10px">' + t("idea_find_desc") + "</div>" +
     '<div class="grid2"><label class="f"><span>' + t("idea_kw") + '</span><input id="idKw" value="' + esc(q.kw) + '"></label>' +
-    '<div class="f"><span>' + t("idea_plat") + '</span><div class="row wrap">' + ["TikTok", "Instagram"].map(function (p) { return '<label class="chk"><input type="checkbox" data-plat="' + p + '"' + (q.plats.indexOf(p) >= 0 ? " checked" : "") + "> " + p + "</label>"; }).join("") + "</div></div></div>" +
+    '<div class="f"><span>' + t("idea_plat") + '</span><div class="row wrap">' + ["TikTok", "Instagram", "Facebook"].map(function (p) { return '<label class="chk"><input type="checkbox" data-plat="' + p + '"' + (q.plats.indexOf(p) >= 0 ? " checked" : "") + "> " + p + "</label>"; }).join("") + "</div></div></div>" +
     '<div class="small" style="margin:8px 0 4px"><b>' + t("idea_links") + '</b></div><div id="idLinks">' + ideaLinksHtml(q) + "</div>" +
     '<label class="f" style="margin-top:12px"><span>' + t("idea_notes") + '</span><textarea id="idNotes" rows="4" placeholder="' + esc(t("idea_notes_ph")) + '">' + esc(cget("mk_idea_notes", "")) + "</textarea></label>" +
-    '<div class="small muted">' + t("idea_notes_hint") + "</div>" + metaPanelHtml() + "</div>";
+    '<div class="small muted">' + t("idea_notes_hint") + "</div>" + "</div>";
 }
 function bindIdeas() {
   var refresh = function () { var pr = $("#prompt"); if (pr) pr.value = PROMPTS.ideas(ctx()); };
@@ -754,24 +727,6 @@ function bindIdeas() {
   };
   $("#idKw").oninput = saveQ; $$("[data-plat]").forEach(function (c) { c.onchange = saveQ; });
   $("#idNotes").oninput = function () { cset("mk_idea_notes", $("#idNotes").value); refresh(); };
-  bindMetaIdeas();
-}
-function bindMetaIdeas() {
-  var box = $("#metaIdeas"); if (!box) return;
-  $$("[data-mf]", box).forEach(function (b) { b.onclick = function () { META_F = b.getAttribute("data-mf"); render(); }; });
-  var list = function (v, max) { return String(v || "").split(/[,\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, max); };
-  var go = function (fresh) {
-    var q = { tags: $("#mqTags").value, rivals: $("#mqRivals").value };
-    cset("mk_meta_q", q);
-    var b = $(fresh ? "#mqFresh" : "#mqGo"), label = b.textContent; b.disabled = true; b.textContent = "⏳ " + t("meta_busy");
-    aiCall({ aiAction: "metaIdeas", tags: list(q.tags, 5), rivals: list(q.rivals, 6), own: false, fresh: !!fresh }, function (j) {
-      if (document.body.contains(b)) { b.disabled = false; b.textContent = label; }
-      if (!j) return;
-      cset("mk_ideas", j.data); META_F = "all"; toast(t("meta_got", { n: (j.data.items || []).length })); render();
-    });
-  };
-  $("#mqGo").onclick = function () { go(false); };
-  $("#mqFresh").onclick = function () { go(true); };
 }
 function kl(k) { return hasT("k_" + k) ? t("k_" + k) : String(k).replace(/_/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
 // Skrip video yang dipaparkan (untuk butang 🎞️ jana video storyboard)
@@ -890,13 +845,6 @@ function renderSettings() {
     '<div class="row wrap"><button class="btn primary" id="aiKeySave">' + t("save") + '</button><button class="btn" id="aiTest">' + t("ai_test") + '</button><button class="btn" id="aiCheck">' + t("ai_check") + '</button><button class="btn bad" id="aiKeyClear">' + t("ai_key_clear") + '</button></div>' +
     '<details class="howkey" open><summary>' + t("ai_howkey") + '</summary><ol class="how">' + [1, 2, 3, 4, 5].map(function (i) { return "<li>" + t("ai_k" + i) + "</li>"; }).join("") + '</ol></details>' +
     '<details class="howkey"><summary>' + t("ai_adv") + '</summary><label class="f" style="margin-top:8px"><span>' + t("ai_url") + '</span><input type="url" id="aiUrlIn" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(aiUrl()) + '"></label><button class="btn sm" id="aiSave">' + t("save") + '</button></details></div>' +
-    '<div class="panel" id="metaPanel"><div class="head"><h2>📡 ' + t("meta_title") + '</h2><span id="metaStat" class="chip">' + t("ai_unknown") + '</span></div>' +
-    '<div class="small muted" style="margin-bottom:10px">' + t("meta_desc") + '</div>' +
-    '<div class="grid2"><label class="f"><span>' + t("meta_token") + '</span><input type="password" id="metaTok" placeholder="EAA..." autocomplete="off"></label>' +
-    '<label class="f"><span>' + t("meta_igid") + '</span><input id="metaIg" inputmode="numeric" placeholder="' + esc(t("meta_igid_ph")) + '"></label></div>' +
-    '<div class="row wrap"><button class="btn primary" id="metaSave">' + t("meta_connect") + '</button><button class="btn" id="metaCheck">' + t("ai_check") + '</button><button class="btn bad" id="metaClear">' + t("meta_clear") + '</button></div>' +
-    '<details class="howkey" open><summary>' + t("meta_how") + '</summary><ol class="how">' + [1, 2, 3, 4, 5, 6].map(function (i) { return "<li>" + t("meta_h" + i) + "</li>"; }).join("") + '</ol><div class="small muted">' + t("meta_note") + '</div></details>' +
-    '<details class="howkey"><summary>' + t("meta_adv") + '</summary><label class="f" style="margin-top:8px"><span>Graph API</span><input id="metaVer" placeholder="v26.0"></label></details></div>' +
     '<div class="panel"><h2>' + t("publish") + '</h2><div class="small muted" style="margin-bottom:10px">' + t("publish_desc") + '</div><div class="row wrap"><button class="btn primary" id="exCfg">⬇ ' + t("export_cfg") + '</button><button class="btn" id="dropCfg">↺ ' + t("drop_local") + '</button><button class="btn bad" id="resetAll">' + t("reset_all") + "</button></div></div>" +
     '<div class="panel"><h2>' + t("about") + '</h2><ul class="bul small"><li>' + t("about_1") + "</li><li>" + t("about_2") + "</li><li>" + t("about_3") + "</li></ul></div></div>";
   $("#pF").onsubmit = function (e) {
@@ -923,7 +871,6 @@ function renderSettings() {
   $("#stAdd").onclick = staffForm;
   $("#aiSave").onclick = function () { var c = cfgGet(); c.aiUrl = $("#aiUrlIn").value.trim(); cset("mk_cfg", c); toast(t("saved")); render(); };
   bindAiPanel();
-  bindMetaPanel();
   $("#exCfg").onclick = function () {
     var cfg = { profile: P(), staff: staffList(), aiUrl: aiUrl() };
     download("config.js", "// config.js - konfigurasi kongsi: profil perniagaan dan senarai staf (kata laluan disimpan sebagai cincangan, bukan teks biasa).\n// Owner boleh ubah melalui Tetapan, kemudian Eksport config.js dan ganti fail ini di GitHub.\nwindow.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n", "text/javascript");
@@ -951,29 +898,6 @@ function bindAiPanel() {
   };
   $("#aiKeyClear").onclick = function () { if (!confirm(t("ai_key_clear") + "?")) return; aiCall({ aiAction: "setKey", clear: true }, function (j) { if (j) { show(j.data); toast(t("saved")); } }); };
   $("#aiTest").onclick = function () { var b = $("#aiTest"); b.disabled = true; toast(t("ai_testing")); aiCall({ aiAction: "testKey" }, function (j) { b.disabled = false; if (j) toast(t("ai_test_ok") + " (" + j.data.model + ")"); }); };
-}
-// Sambungan Meta: token disimpan dalam Script Properties melalui proksi; laman hanya nampak status dan nama akaun.
-function bindMetaPanel() {
-  var stat = $("#metaStat"); if (!stat) return;
-  var show = function (d) {
-    if (!d) return; cset("mk_st_meta", d);
-    var a = d.acct || {};
-    stat.className = "chip " + (d.hasToken ? "ok" : "warn");
-    stat.textContent = d.hasToken ? t("meta_on") + (a.igUser ? " · @" + a.igUser + " (" + Number(a.followers || 0).toLocaleString() + ")" : "") : t("meta_off");
-    if (d.ver) $("#metaVer").placeholder = d.ver;
-    if (a.igId) $("#metaIg").placeholder = a.igId;
-  };
-  var check = function (quiet) { if (!aiUrl()) { stat.textContent = t("ai_no_url"); return; } aiCall({ aiAction: "metaStatus" }, function (j) { if (j) show(j.data); }, quiet); };
-  show(cget("mk_st_meta", null));
-  if (SESSION_PW) check(true);
-  $("#metaCheck").onclick = function () { check(false); };
-  $("#metaSave").onclick = function () {
-    var tok = $("#metaTok").value.trim(), ig = $("#metaIg").value.trim(), ver = $("#metaVer").value.trim();
-    if (!tok && !ver && !ig && !/ok/.test(stat.className)) return toast(t("meta_need_tok"), true);
-    var b = $("#metaSave"); b.disabled = true;
-    aiCall({ aiAction: "metaSet", token: tok, igId: ig, ver: ver }, function (j) { b.disabled = false; if (!j) return; $("#metaTok").value = ""; show(j.data); toast(t("meta_saved", { u: (j.data.acct || {}).igUser || "" })); });
-  };
-  $("#metaClear").onclick = function () { if (!confirm(t("meta_clear") + "?")) return; aiCall({ aiAction: "metaSet", clear: true }, function (j) { if (j) { show(j.data); toast(t("saved")); } }); };
 }
 function roleOfStaff(s) { return /^(owner|manager|viewer)$/.test(s.role) ? s.role : "staff"; }
 function pwModal(id) {
@@ -1008,6 +932,7 @@ function boot() {
   if (!D) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>data.js</small></div>"; renderChrome(); return; }
   kinds.forEach(function (k) { SEED[k] = D[k] || []; });
   if (me()) { $("#app").hidden = false; render(); loadPhotos(); } else showLogin();
+  ["mk_ideas", "mk_meta_q", "mk_st_meta"].forEach(function (k) { localStorage.removeItem(k); }); // sisa Sambungan Meta (dibuang v3.12)
   if (!$("#busyBar")) document.body.insertAdjacentHTML("afterbegin", '<div id="busyBar" hidden></div>');
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").catch(function () {});

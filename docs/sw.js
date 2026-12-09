@@ -2,7 +2,7 @@
 // Strategi: cache dahulu (laman terus keluar walaupun rangkaian lambat), kemudian ambil versi terbaru di belakang.
 // Jika fail berubah (ETag lain), halaman diberitahu untuk menawarkan "Muat semula".
 // Permintaan ke luar (Apps Script / proksi AI) dan video tidak disentuh.
-var CACHE = "mf-v9";
+var CACHE = "mf-v10";
 var SHELL = ["./", "index.html", "style.css", "i18n.js", "prompts.js", "examples.js", "animatic.js", "data.js", "logo.js", "config.js", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
