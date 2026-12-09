@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Marketing Flow">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css">
+<link rel="preload" href="fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css">
 <link rel="preload" href="data.js" as="script">
 </head>
 <body>
@@ -25,22 +25,22 @@
     <div class="side-head">
       <span id="sideLogo" class="side-logo"></span>
       <div id="sideLogoTxt" class="brandtxt"></div>
-      <button class="icon-btn" id="menuClose" aria-label="Tutup menu">«</button>
+      <button class="icon-btn" id="menuClose" aria-label="Tutup menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
     </div>
     <nav id="sideNav" class="menu"></nav>
     <div class="side-foot" id="sideFoot"></div>
   </aside>
   <header class="topbar">
-    <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+    <button class="icon-btn" id="menuBtn" aria-label="Menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
     <div id="topTitle" class="top-title"></div>
     <div class="top-right">
-      <button class="btn sm install-btn" id="installBtn" hidden>📲 <span>Pasang app</span></button>
+      <button class="btn sm install-btn" id="installBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Pasang app</span></button>
       <div class="langsw" role="group" aria-label="Bahasa / Language"><button id="langBM" data-lang="ms">BM</button><button id="langEN" data-lang="en">EN</button></div>
       <button class="avatar" id="userBtn" aria-label="Profil"></button>
       <button class="btn sm logout" id="logoutBtn" aria-label="Log keluar"></button>
     </div>
   </header>
-  <main id="main" class="main"></main>
+  <main id="main" class="main"></main><nav class="tabbar" id="tabbar" aria-label="Menu"></nav>
 </div>
 <section id="login" class="login-wrap" hidden></section>
 <div id="modal" class="modal" hidden><div class="modal-bg"></div><div class="modal-card" id="modalCard"></div></div>

@@ -192,7 +192,7 @@ function heroBadge() {
   var u = me(), p = photoOf(u);
   return '<label class="hero-ph' + (p ? " has" : "") + '" for="heroPhotoIn" title="' + esc(t(p ? "photo_change" : "photo_upload")) + '"><span class="ring"></span>' +
     (p ? '<img src="' + esc(p) + '" alt="' + esc(u ? u.name : "") + '" data-hero="' + esc(initials()) + '">' : '<span class="ini">' + esc(initials()) + "</span>") +
-    '<span class="cam" aria-hidden="true">📷</span><span class="sr">' + esc(t(p ? "photo_change" : "photo_upload")) + '</span></label><input type="file" id="heroPhotoIn" accept="image/*" hidden>';
+    '<span class="cam" aria-hidden="true">' + ico("camera") + '</span><span class="sr">' + esc(t(p ? "photo_change" : "photo_upload")) + '</span></label><input type="file" id="heroPhotoIn" accept="image/*" hidden>';
 }
 function initials() { var n = fullName().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n[1] ? n[1][0] : "")).toUpperCase() : "?"; }
 function greeting() { var h = new Date().getHours(); return t(h < 12 ? "g_morning" : h < 14 ? "g_noon" : h < 19 ? "g_evening" : "g_night"); }
@@ -205,6 +205,47 @@ function logoHtml(size) {
   var src = size === "sm" ? LOGO.mark : LOGO.full;
   return '<span class="logo-anim ' + (size || "") + '" title="University of Cyberjaya"><span class="ring"></span><span class="ring r2"></span><span class="lbadge"><img src="' + src + '" data-logo="1" alt="University of Cyberjaya"><span class="shine"></span></span></span>';
 }
+// ---------- v5: ikon garis SVG (warna ikut currentColor; sama seperti reka bentuk Figma) ----------
+var ICO = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>',
+  school: '<path d="M14 22v-4a2 2 0 1 0-4 0v4"/><path d="m18 10 3.4 1.7a1 1 0 0 1 .6.9V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.4a1 1 0 0 1 .6-.9L6 10"/><path d="M18 5v17"/><path d="m4 6 7.1-3.6a2 2 0 0 1 1.8 0L20 6"/><path d="M6 5v17"/><circle cx="12" cy="9" r="2"/>',
+  cap: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/><path d="M22 10v6"/>',
+  landmark: '<path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 21 7H3z"/>',
+  star: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
+  flow: '<rect x="3" y="3" width="8" height="8" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
+  bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4V8Z"/>',
+  mega: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  checkc: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  sliders: '<path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>',
+  arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/>',
+  download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+  menu: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  chevl: '<path d="m15 18-6-6 6-6"/>',
+  camera: '<path d="M14.5 4h-5L7.5 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.5z"/><circle cx="12" cy="13" r="3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  clip: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>'
+};
+function ico(n, cls) { return '<svg class="i' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICO[n] || "") + "</svg>"; }
+// Langkah flow: nombor, ikon dan warna (kelas c-*) - dipakai di menu, Utama, Flow dan halaman ejen
+var AG = { ideas: { n: "00", ic: "bulb", c: "amber" }, research: { n: "01", ic: "search", c: "cyan" }, plan: { n: "02", ic: "map", c: "violet" }, content: { n: "03", ic: "pen", c: "pink" }, creator: { n: "04", ic: "video", c: "blue" }, ads: { n: "05", ic: "mega", c: "coral" }, owner: { n: "06", ic: "checkc", c: "green" } };
+var NEXT = { ideas: "research", research: "plan", plan: "content", content: "creator", ads: "owner" };
+// Masa simpan setiap langkah AI (null jika belum); Content dikira untuk hari ini
+function stepDone(id) { var R = cget("mk_res", {}); return id === "content" ? (((R.content || {})[today()] || {}).savedAt || null) : ((R[id] || {}).savedAt || null); }
+
 document.addEventListener("error", function (e) {
   var im = e.target;
   if (!im || im.tagName !== "IMG") return;
@@ -251,40 +292,50 @@ function segDeleteRow(kind, id) {
 }
 
 // ---------- navigasi ----------
+// v5: menu rata - setiap ejen ada nombor langkah (00-06), tiada submenu tersembunyi
 var NAV = [
-  { id: "home", ic: "🏠" },
+  { id: "home", ic: "home" },
   { group: "g_seg" },
-  { id: "sekolah", ic: "🏫" }, { id: "sponsorship", ic: "🎓" }, { id: "agensi", ic: "🏛️" }, { id: "terpilih", ic: "⭐" },
-  { group: "g_ai" },
-  { id: "flow", ic: "🤖", sub: ["ideas", "research", "plan", "content", "creator", "ads", "owner"] },
-  { group: "g_sys" },
-  { id: "settings", ic: "⚙️", owner: true }
+  { id: "sekolah", ic: "school" }, { id: "sponsorship", ic: "cap" }, { id: "agensi", ic: "landmark" }, { id: "terpilih", ic: "star" },
+  { group: "g_ai", ai: true },
+  { id: "flow", ic: "flow", ai: true }, { id: "ideas", ai: true }, { id: "research", ai: true }, { id: "plan", ai: true }, { id: "content", ai: true }, { id: "creator", ai: true }, { id: "ads", ai: true }, { id: "owner", ai: true },
+  { group: "g_sys", owner: true },
+  { id: "settings", ic: "sliders", owner: true }
 ];
-var SUBIC = { ideas: "💡", research: "🔎", plan: "🗺️", content: "✍️", creator: "🎬", ads: "📣", owner: "✅" };
 var VIEWS = ["home", "sekolah", "sponsorship", "agensi", "terpilih", "flow", "ideas", "research", "plan", "content", "creator", "ads", "owner", "settings"];
+var AI_VIEWS = ["flow", "ideas", "research", "plan", "content", "creator", "ads", "owner"];
 function pendingCount() { return cget("mk_dec", []).filter(function (a) { return a.status === "pending"; }).length; }
 function navHtml() {
   var out = "", pend = pendingCount();
   NAV.forEach(function (n) {
-    if (n.group) { if ((n.group === "g_sys" && !isOwner()) || (n.group === "g_ai" && !canEdit())) return; out += '<div class="grp"><span>' + t(n.group) + "</span></div>"; return; }
-    if ((n.owner && !isOwner()) || (n.id === "flow" && !canEdit())) return;
-    var active = view === n.id || (n.sub && n.sub.indexOf(view) >= 0);
-    var item = function (id, ic, cls) { return '<button class="nav-i ' + (cls || "") + ((view === id) ? " on" : "") + '" data-go="' + id + '" title="' + esc(t("nav_" + id)) + '"><span class="ic">' + ic + '</span><span class="lb">' + t("nav_" + id) + (Object.keys(JOBS).some(function (k) { return JOBS[k].agent === id; }) ? '<i class="jobdot" title="' + esc(t("ai_go_busy")) + '"></i>' : "") + (id === "owner" && pend ? '<b class="count">' + pend + "</b>" : "") + "</span></button>"; };
-    if (n.sub) {
-      out += '<div class="has-sub' + (active ? " active" : "") + '">' + item(n.id, n.ic) + '<div class="sub">' + n.sub.map(function (s) { return item(s, SUBIC[s], "s"); }).join("") + "</div></div>";
-    } else out += item(n.id, n.ic);
+    if ((n.owner && !isOwner()) || (n.ai && !canEdit())) return;
+    if (n.group) { out += '<div class="grp"><span>' + t(n.group) + "</span></div>"; return; }
+    var id = n.id, a = AG[id], busyNow = Object.keys(JOBS).some(function (k) { return JOBS[k].agent === id; });
+    var badge = id === "owner" && pend ? '<b class="count">' + pend + "</b>" : a ? '<b class="stepn">' + a.n + "</b>" : "";
+    out += '<button class="nav-i' + (view === id ? " on" : "") + '" data-go="' + id + '" title="' + esc(t("nav_" + id)) + '"><span class="ic">' + ico(a ? a.ic : n.ic) + '</span><span class="lb"><span class="lbt">' + t("nav_" + id) + "</span>" + (busyNow ? '<i class="jobdot" title="' + esc(t("ai_go_busy")) + '"></i>' : "") + badge + "</span></button>";
   });
   return out;
 }
+// Bar tab bawah (telefon sahaja): Utama, Data, AI (bulat), Terpilih, Lagi (buka menu penuh)
+function tabbarHtml() {
+  var tab = function (go, ic, lab, on) { return '<button class="tb' + (on ? " on" : "") + '" data-go="' + go + '"><span class="tbi">' + ico(ic) + "</span><span>" + lab + "</span></button>"; };
+  var dataOn = ["sekolah", "sponsorship", "agensi"].indexOf(view) >= 0;
+  return tab("home", "home", t("nav_home"), view === "home") + tab("sekolah", "school", t("tab_data"), dataOn) +
+    (canEdit() ? '<button class="tb fab' + (AI_VIEWS.indexOf(view) >= 0 ? " on" : "") + '" data-go="flow" aria-label="' + esc(t("nav_flow")) + '"><span class="tbi">' + ico("spark") + "</span><span>AI</span></button>" : "") +
+    tab("terpilih", "star", t("tab_terpilih"), view === "terpilih") +
+    '<button class="tb" id="tabMore" type="button"><span class="tbi">' + ico("menu") + "</span><span>" + t("tab_more") + "</span></button>";
+}
 function renderChrome() {
   $("#sideNav").innerHTML = navHtml();
-  $("#topTitle").textContent = t("ttl_" + view);
+  var tbar = $("#tabbar"); if (tbar) tbar.innerHTML = tabbarHtml();
+  $("#topTitle").innerHTML = "<b>" + esc(t("ttl_" + view)) + "</b><small>" + esc(new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })) + "</small>";
   var pho = photoOf(me()); $("#userBtn").innerHTML = pho ? '<img src="' + esc(pho) + '" alt="" data-avatar="' + esc(initials()) + '">' : esc(initials()); $("#userBtn").classList.toggle("has-photo", !!pho);
   $("#userBtn").title = fullName(); $("#logoutBtn").textContent = t("logout"); $("#logoutBtn").title = t("logout");
   $("#langBM").className = LANG === "ms" ? "on" : ""; $("#langEN").className = LANG === "en" ? "on" : "";
   $("#sideLogoTxt").innerHTML = "<b>Marketing Flow</b><small>" + t("tagline") + "</small>";
   $("#menuClose").title = t("menu_close"); $("#menuBtn").title = t("menu"); $("#scrim").title = t("menu_close");
-  var f = $("#sideFoot"); f.textContent = "University of Cyberjaya";
+  var f = $("#sideFoot"), su = me();
+  f.innerHTML = su ? '<div class="ucard"><button class="uav" data-uc>' + (pho ? '<img src="' + esc(pho) + '" alt="" data-avatar="' + esc(initials()) + '">' : esc(initials())) + '</button><button class="ut" data-uc><b>' + esc(su.name.split(/\s+/).slice(0, 2).join(" ")) + "</b><small>" + esc(t("role_" + roleOf())) + '</small></button><button class="ulo" data-logout title="' + esc(t("logout")) + '" aria-label="' + esc(t("logout")) + '">' + ico("logout") + "</button></div>" : "University of Cyberjaya";
   var ib = $("#installBtn"); if (ib) { ib.title = t("install_app"); ib.querySelector("span").textContent = t("install_app"); } refreshInstall();
 }
 function go(v, s) {
@@ -314,7 +365,9 @@ document.addEventListener("click", function (e) {
   var g = T.closest("[data-go]"); if (g) { e.preventDefault(); closeModal(); go(g.getAttribute("data-go"), g.getAttribute("data-sub")); }
   var pk = T.closest("[data-pick]"); if (pk && canEdit()) pickTerpilih(pk.getAttribute("data-pick"));
   var lg = T.closest("[data-lang]"); if (lg) setLang(lg.getAttribute("data-lang"));
-  if (T.closest("#menuBtn")) toggleMenu();
+  if (T.closest("#menuBtn") || T.closest("#tabMore")) toggleMenu();
+  if (T.closest("[data-uc]")) userModal();
+  var tb = T.closest("[data-tab]"); if (tb) setAgTab(tb.getAttribute("data-tab"));
   if (T.closest("#menuClose")) closeMenu();
   if (T.classList.contains("scrim")) document.body.classList.remove("menu-open");
   if (T.closest("#userBtn")) userModal();
@@ -370,20 +423,23 @@ function userModal() {
 function showLogin() {
   if (aiUrl()) px({ aiAction: "ping" }, { silent: true, timeout: 20000 }).catch(function () {}); // bangunkan pelayan (cold start) lebih awal
   $("#app").hidden = true; var L = $("#login"); L.hidden = false; var STAFF = staffList();
-  L.innerHTML = '<div class="login-card"><div class="login-logo">' + logoHtml("xl") + '</div><h1>Marketing Flow · AI Agents</h1><div class="login-sub"><span>Corporate Marketing, Sponsorship &amp; School</span><span>University of Cyberjaya</span></div>' +
+  // v5: kiri = cerita jenama + rantai 5 ejen; kanan = kad log masuk (telefon: kad jadi helaian bawah)
+  var chain = ["ideas", "research", "plan", "content", "ads"].map(function (a) { return '<span class="ls-step c-' + AG[a].c + '"><span class="ls-ic">' + ico(AG[a].ic) + "</span><small>" + AG[a].n + "</small><b>" + esc(t("nav_" + a)) + "</b></span>"; }).join('<span class="ls-arr">' + ico("arrow") + "</span>");
+  L.innerHTML = '<div class="login-shell"><div class="login-story"><span class="chip glassc">Corporate Marketing, Sponsorship &amp; School</span><h1 class="ls-h">Marketing Flow<span class="grad">AI Agents.</span></h1><p class="ls-p">' + esc(t("login_story")) + '</p><div class="ls-chain">' + chain + '</div><div class="ls-stats"><div><b>5</b><small>' + esc(t("ls_agents")) + "</small></div><div><b>4</b><small>" + esc(t("ls_segments")) + "</small></div><div><b>BM · EN</b><small>" + esc(t("ls_lang")) + "</small></div></div></div>" +
+    '<div class="login-card"><div class="login-logo"><img src="' + LOGO.full + '" data-logo="1" alt="University of Cyberjaya"></div><h1>' + esc(t("login_welcome")) + '</h1><div class="login-sub"><span>' + esc(t("login_sub2")) + "</span></div>" +
     '<div class="langsw center" role="group"><button data-lang="ms" class="' + (LANG === "ms" ? "on" : "") + '">BM</button><button data-lang="en" class="' + (LANG === "en" ? "on" : "") + '">EN</button></div>' +
-    '<form id="loginF"><label class="f"><span>' + t("login_pick") + '</span><select id="loginWho" autocomplete="username" required><option value="">' + esc(t("login_ph")) + '</option>' + STAFF.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === localStorage.getItem("mk_last") ? " selected" : "") + ">" + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
-    
-    '<label class="f"><span>' + t("password") + '</span><input type="password" id="loginPw" autocomplete="current-password" required></label>' +
-    '<button class="btn primary" type="submit" style="width:100%;min-height:46px">' + t("login") + '</button></form><button type="button" class="btn ghost install-btn login-install" hidden>📲 ' + t("install_app") + "</button></div>";
+    '<form id="loginF"><label class="f"><span>' + t("login_pick") + '</span><span class="fi">' + ico("user") + '<select id="loginWho" autocomplete="username" required><option value="">' + esc(t("login_ph")) + '</option>' + STAFF.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === localStorage.getItem("mk_last") ? " selected" : "") + ">" + esc(s.name) + "</option>"; }).join("") + "</select></span></label>" +
+    '<label class="f"><span>' + t("password") + '</span><span class="fi">' + ico("lock") + '<input type="password" id="loginPw" autocomplete="current-password" required></span></label>' +
+    '<button class="btn primary big" type="submit">' + t("login") + "</button></form>" +
+    '<div class="login-or"><span>' + esc(t("or")) + '</span></div><button type="button" class="btn install-btn login-install" hidden>' + ico("download") + " " + t("install_app") + '</button><div class="login-foot">University of Cyberjaya · Marketing Flow v5</div></div></div>';
   refreshInstall();
   $("#loginF").onsubmit = function (e) {
     e.preventDefault();
     var f = cget("mk_fail", { n: 0, until: 0 }); if (Date.now() < f.until) return loginPopup(t("login_locked", { s: Math.ceil((f.until - Date.now()) / 1000) }));
     var q = $("#loginWho").value.trim().toLowerCase(), pw = $("#loginPw").value;
     var hit = STAFF.filter(function (s) { return s.name.toLowerCase() === q || s.id.toLowerCase() === q; })[0];
-    var btn = $("#loginF button[type=submit]"), label = btn.textContent;
-    var fail = function () { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; btn.disabled = false; btn.textContent = label; loginPopup(t("login_fail")); };
+    var btn = $("#loginF button[type=submit]"), label = btn.innerHTML;
+    var fail = function () { f.n = (f.n || 0) + 1; if (f.n >= 5) { f.until = Date.now() + 30000; f.n = 0; } cset("mk_fail", f); $("#loginPw").value = ""; btn.disabled = false; btn.innerHTML = label; loginPopup(t("login_fail")); };
     if (!hit || !hit.ph) return fail();
     btn.disabled = true; btn.textContent = t("checking");
     phA(hit.id, pw).then(function (hh) {
@@ -497,30 +553,38 @@ function renderHome() {
   var cnt = function (k, f) { if (k !== "terpilih" && !SEED_READY) return '<i class="sk n"></i>'; var r = segRowsAll(k); return (f ? r.filter(f) : r).length; };
   var terp = segRowsAll("terpilih").slice().sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); }).slice(0, 5);
   var name = fullName(), d = new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  var R = cget("mk_res", {}), pend = pendingCount();
-  var step = function (key, label, done) { return '<li class="row between"><span>' + label + '</span><span class="' + (done ? "chip ok" : "muted") + '">' + (done ? "✓ " + fmtTime(done) : t("not_yet")) + "</span></li>"; };
-  var todayPack = (R.content || {})[today()];
-  var flowDone = [R.ideas, R.research, R.plan, todayPack, R.ads].filter(function (x) { return x && x.savedAt; }).length;
+  var R = cget("mk_res", {}), pend = pendingCount(), u = me() || {};
+  var AIS = ["ideas", "research", "plan", "content", "ads"];
+  var flowDone = AIS.filter(stepDone).length, nextStep = AIS.filter(function (a) { return !stepDone(a); })[0];
+  // Flow minggu ini: 5 langkah AI dengan status Siap / Seterusnya / Belum
+  var wf = canEdit() ? '<section class="panel wf"><div class="wf-head"><div><h2>' + t("wf_title") + '</h2><div class="muted small">' + t("wf_desc") + '</div></div><div class="wf-prog"><span class="bar"><i style="width:' + (flowDone * 20) + '%"></i></span><b>' + (flowDone * 20) + '%</b></div></div><div class="wf-row">' +
+    AIS.map(function (a) { var dn = stepDone(a), st = dn ? "done" : a === nextStep ? "now" : "todo"; return '<button class="wf-step ' + st + " c-" + AG[a].c + '" data-go="' + a + '"><span class="wf-top"><span class="wf-ic">' + ico(AG[a].ic) + "</span>" + (st === "done" ? '<span class="tag ok">' + ico("check") + t("wfs_done") + "</span>" : st === "now" ? '<span class="tag now">' + t("wfs_next") + "</span>" : '<span class="tag">' + t("not_yet") + "</span>") + '</span><small>' + AG[a].n + "</small><b>" + esc(t("nav_" + a)) + '</b><span class="wf-d">' + (dn ? fmtTime(dn) : esc(t("wf_d_" + a))) + "</span></button>"; }).join("") + "</div></section>" : "";
+  // Aktiviti terkini: hasil AI yang disimpan (terbaru dahulu) + keputusan menunggu kelulusan
+  var acts = [];
+  ["ideas", "research", "plan", "ads"].forEach(function (a) { if ((R[a] || {}).savedAt) acts.push({ a: a, at: R[a].savedAt, txt: t("act_saved", { name: t("nav_" + a) }) }); });
+  Object.keys(R.content || {}).forEach(function (dt) { var c = R.content[dt]; if (c && c.savedAt) acts.push({ a: "content", at: c.savedAt, txt: t("act_saved", { name: t("nav_content") }) + " · " + dt }); });
+  acts.sort(function (x, y) { return String(y.at).localeCompare(String(x.at)); }); acts = acts.slice(0, 5);
+  var actRow = function (a, txt, sub, go) { return '<li><button class="act"' + (go && canEdit() ? ' data-go="' + go + '"' : "") + '><span class="act-ic c-' + AG[a].c + '">' + ico(AG[a].ic) + '</span><span class="act-t"><b>' + esc(txt) + "</b><small>" + esc(sub) + "</small></span>" + (go && canEdit() ? ico("arrow", "act-go") : "") + "</button></li>"; };
+  var actHtml = (pend ? actRow("owner", t("pending_n", { n: pend }), t("nav_owner"), isOwner() ? "owner" : null) : "") + ((R.content || {})[today()] ? actRow("creator", t("nav_creator"), creatorProgress(today()), "creator") : "") + acts.map(function (x) { return actRow(x.a, x.txt, fmtTime(x.at), x.a); }).join("");
+  var tile = function (cls, go, s, ic, k, n, l) { return '<button class="tile ' + cls + '" data-go="' + go + '"' + (s ? ' data-sub="' + s + '"' : "") + '><span class="tile-top"><span class="ic">' + ico(ic) + '</span><span class="tile-k">' + esc(k) + '</span></span><span class="n">' + n + '</span><span class="l">' + l + '</span><span class="tile-go">' + t("see_list") + ico("arrow") + "</span></button>"; };
   $("#main").innerHTML =
     '<section class="hero"><div class="hero-bg"></div><div class="hero-in">' + heroBadge() +
-    '<div class="hero-txt"><div class="hello">' + greeting() + ',</div><h1 class="who">' + esc(name) + '</h1><div class="sub">' + esc(d) + " · Corporate Marketing, Sponsorship &amp; School</div>" +
-    '<span class="chip glassc">' + t("role_" + roleOf()) + "</span>" + ((me() || {}).title ? ' <span class="small" style="opacity:.85">' + esc(me().title) + "</span>" : "") + "</div>" +
+    '<div class="hero-txt"><div class="hello">' + greeting() + ',</div><h1 class="who">' + esc(name) + '</h1><div class="hero-chips"><span class="chip mag">' + t("role_" + roleOf()) + "</span>" + (u.title ? '<span class="chip glassc">' + esc(u.title) + "</span>" : "") + '<span class="chip glassc wide-only">Corporate Marketing, Sponsorship &amp; School</span></div>' +
+    (canEdit() ? '<button class="btn light hero-cta" data-go="' + (nextStep || "flow") + '">' + ico("arrow") + (nextStep && flowDone ? t("cta_continue", { name: t("nav_" + nextStep) }) : t("cta_start")) + "</button>" : '<div class="sub">' + esc(d) + "</div>") + "</div>" +
     '<div class="hero-stats">' +
-    '<button class="hs" data-go="terpilih"><span class="hs-n">' + segRowsAll("terpilih").length + '</span><span class="hs-l">⭐ ' + t("nav_terpilih") + "</span></button>" +
-    (canEdit() ? '<button class="hs" data-go="flow"><span class="hs-n">' + flowDone + '<small>/5</small></span><span class="hs-l">🤖 ' + t("nav_flow") + "</span></button>" : "") +
-    '<button class="hs' + (pend ? " warn" : "") + '" data-go="' + (isOwner() ? "owner" : "home") + '"><span class="hs-n">' + pend + '</span><span class="hs-l">✅ ' + t("hs_pending") + "</span></button>" +
-    "</div></div></section>" +
+    '<button class="hs" data-go="terpilih"><span class="hs-i">' + ico("star") + '</span><span class="hs-t"><span class="hs-n">' + segRowsAll("terpilih").length + '</span><span class="hs-l">' + t("nav_terpilih") + "</span></span></button>" +
+    (canEdit() ? '<button class="hs" data-go="flow"><span class="hs-i">' + ico("spark") + '</span><span class="hs-t"><span class="hs-n">' + flowDone + '<small>/5</small></span><span class="hs-l">' + t("hs_flow") + "</span></span></button>" : "") +
+    '<button class="hs' + (pend ? " warn" : "") + '" data-go="' + (isOwner() ? "owner" : "home") + '"><span class="hs-i">' + ico("clock") + '</span><span class="hs-t"><span class="hs-n">' + pend + '</span><span class="hs-l">' + t("hs_pending") + "</span></span></button>" +
+    "</div></div></section>" + wf +
     '<div class="tiles">' +
-    '<button class="tile t1" data-go="sekolah" data-sub="smk"><span class="ic">🏫</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori === "SMK"; }) + '</span><span class="l">' + t("tile_smk") + "</span></button>" +
-    '<button class="tile t4" data-go="sekolah" data-sub="swasta"><span class="ic">🌏</span><span class="n">' + cnt("sekolah", function (r) { return r.kategori !== "SMK"; }) + '</span><span class="l">' + t("tile_swasta") + "</span></button>" +
-    '<button class="tile t2" data-go="sponsorship"><span class="ic">🎓</span><span class="n">' + cnt("sponsorship") + '</span><span class="l">' + t("tile_spons") + "</span></button>" +
-    '<button class="tile t3" data-go="agensi"><span class="ic">🏛️</span><span class="n">' + cnt("agensi") + '</span><span class="l">' + t("tile_agensi") + "</span></button></div>" +
-    '<div class="quick"><div class="panel"><div class="head"><h2>⭐ ' + t("nav_terpilih") + '</h2><button class="btn sm" data-go="terpilih">' + t("view_all", { n: cnt("terpilih") }) + "</button></div>" +
-    (terp.length ? '<ul class="list">' + terp.map(function (r) { return '<li><div class="row between"><div><b>' + esc(r.sekolah) + '</b><div class="small muted">' + esc([r.daerah, r.negeri].filter(Boolean).join(" · ")) + (r.pic_staf ? " · PIC " + esc(r.pic_staf) : "") + '</div></div><span class="status ' + esc(String(r.status).split(" ")[0]) + '">' + esc(stLabel(r.status || "Dicadang")) + "</span></div></li>"; }).join("") + "</ul>" : '<div class="empty small">' + t("terp_empty") + "</div>") + "</div>" +
-    '<div class="panel"><div class="head"><h2>🤖 ' + t("nav_flow") + '</h2><button class="btn sm" data-go="flow">' + t("open_flow") + '</button></div><ul class="list small">' +
-    step("research", "01 " + t("nav_research"), (R.research || {}).savedAt) + step("plan", "02 " + t("nav_plan"), (R.plan || {}).savedAt) + step("content", "03 " + t("nav_content"), (todayPack || {}).savedAt) +
-    '<li class="row between"><span>04 ' + t("nav_creator") + '</span><span class="muted">' + creatorProgress(today()) + "</span></li>" + step("ads", "05 " + t("nav_ads"), (R.ads || {}).savedAt) +
-    '<li class="row between"><span>06 ' + t("nav_owner") + '</span><span class="' + (pend ? "chip warn" : "muted") + '">' + (pend ? t("pending_n", { n: pend }) : t("none_pending")) + "</span></li></ul></div></div>";
+    tile("t1", "sekolah", "smk", "school", t("nav_sekolah"), cnt("sekolah", function (r) { return r.kategori === "SMK"; }), t("tile_smk")) +
+    tile("t4", "sekolah", "swasta", "globe", t("nav_sekolah"), cnt("sekolah", function (r) { return r.kategori !== "SMK"; }), t("tile_swasta")) +
+    tile("t2", "sponsorship", "", "cap", t("nav_sponsorship"), cnt("sponsorship"), t("tile_spons")) +
+    tile("t3", "agensi", "", "landmark", t("nav_agensi"), cnt("agensi"), t("tile_agensi")) + "</div>" +
+    '<div class="quick"><div class="panel"><div class="head"><h2 class="hic"><span class="hi c-amber">' + ico("star") + "</span>" + t("nav_terpilih") + '</h2><button class="btn sm" data-go="terpilih">' + t("view_all", { n: cnt("terpilih") }) + "</button></div>" +
+    (terp.length ? '<ul class="list">' + terp.map(function (r) { return '<li><div class="row between"><div><b>' + esc(r.sekolah) + '</b><div class="small muted">' + esc([r.daerah, r.negeri].filter(Boolean).join(" · ")) + (r.pic_staf ? " · PIC " + esc(r.pic_staf) : "") + '</div></div><span class="status ' + esc(String(r.status).split(" ")[0]) + '">' + esc(stLabel(r.status || "Dicadang")) + "</span></div></li>"; }).join("") + "</ul>" : '<div class="empty big-empty"><span class="em-ic">' + ico("school") + "</span><b>" + t("terp_empty_t") + "</b><span>" + t("terp_empty2") + "</span>" + (canEdit() ? '<button class="btn primary" data-go="sekolah">' + ico("school") + t("pick_school") + "</button>" : "") + "</div>") + "</div>" +
+    '<div class="panel"><div class="head"><h2 class="hic"><span class="hi c-violet">' + ico("trend") + "</span>" + t("act_title") + "</h2>" + (canEdit() ? '<button class="btn sm" data-go="flow">' + t("open_flow") + "</button>" : "") + "</div>" +
+    (actHtml ? '<ul class="acts">' + actHtml + "</ul>" : '<div class="empty big-empty"><span class="em-ic">' + ico("spark") + "</span><b>" + t("act_empty_t") + "</b><span>" + t("act_empty") + "</span></div>") + "</div></div>";
   var hp = $("#heroPhotoIn"); if (hp) hp.onchange = function (ev) { var u = me(); if (u && ev.target.files[0]) uploadPhoto(u.id, ev.target.files[0]); };
 }
 function stLabel(s) { return hasT("st_" + s) ? t("st_" + s) : s; }
@@ -701,13 +765,13 @@ function ctx() { var p = P(); return { profile: p, res: cget("mk_res", {}), metr
 function renderFlow() {
   var R = cget("mk_res", {}), pend = pendingCount();
   var node = function (id, step, human, done, extra) {
-    return '<button class="fnode ' + (human ? "human" : "ai") + (done ? " done" : "") + '" data-go="' + id + '"><span class="step">' + step + '</span><span class="ic">' + SUBIC[id] + '</span><b>' + t("nav_" + id) + '</b><small>' + (human ? t("human") : t("ai_agent")) + '</small><span class="st">' + (extra || (done ? "✓ " + fmtTime(done) : t("not_yet"))) + "</span></button>";
+    return '<button class="fnode ' + (human ? "human" : "ai") + (done ? " done" : "") + " c-" + AG[id].c + '" data-go="' + id + '"><span class="step">' + step + '</span><span class="ic">' + ico(AG[id].ic) + '</span><b>' + t("nav_" + id) + '</b><small>' + (human ? t("human") : t("ai_agent")) + '</small><span class="st">' + (extra || (done ? "✓ " + fmtTime(done) : t("not_yet"))) + "</span></button>";
   };
-  var arrow = '<span class="farrow">→</span>';
+  var arrow = '<span class="farrow">' + ico("arrow") + "</span>";
   $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_flow") + '</h1><div class="muted small">' + t("flow_desc") + "</div></div></div>" +
     (!P().brand || !P().business ? '<div class="panel warn small">' + t("profile_warn") + ' <a href="#settings" data-go="settings"><b>' + t("nav_settings") + "</b></a></div>" : "") +
     '<div class="flow">' + node("ideas", "00", false, (R.ideas || {}).savedAt) + arrow + node("research", "01", false, (R.research || {}).savedAt) + arrow + node("plan", "02", false, (R.plan || {}).savedAt) + arrow + node("content", "03", false, ((R.content || {})[today()] || {}).savedAt) + arrow + node("creator", "04", true, null, creatorProgress(today())) + arrow + node("ads", "05", false, (R.ads || {}).savedAt) + arrow + node("owner", "06", true, null, pend ? t("pending_n", { n: pend }) : t("none_pending")) + "</div>" +
-    '<div class="panel"><div class="head"><h2>📄 ' + t("example_all") + '</h2></div><div class="small muted" style="margin-bottom:10px">' + t("example_all_desc") + '</div><div class="row wrap">' + ["ideas", "research", "plan", "content", "ads"].map(function (a) { return '<button class="btn" data-ex="' + a + '">' + SUBIC[a] + " " + t("nav_" + a) + "</button>"; }).join("") + "</div></div>" + '<div class="panel"><h2>' + t("how_title") + '</h2><ol class="how">' + [1, 2, 3, 4].map(function (i) { return "<li>" + t("how_" + i) + "</li>"; }).join("") + "</ol></div>";
+    '<div class="panel"><div class="head"><h2>📄 ' + t("example_all") + '</h2></div><div class="small muted" style="margin-bottom:10px">' + t("example_all_desc") + '</div><div class="row wrap">' + ["ideas", "research", "plan", "content", "ads"].map(function (a) { return '<button class="btn" data-ex="' + a + '">' + ico(AG[a].ic) + " " + t("nav_" + a) + "</button>"; }).join("") + "</div></div>" + '<div class="panel"><h2>' + t("how_title") + '</h2><ol class="how">' + [1, 2, 3, 4].map(function (i) { return "<li>" + t("how_" + i) + "</li>"; }).join("") + "</ol></div>";
 }
 // Contoh hasil ejen (examples.js): pratonton seperti hasil sebenar; boleh salin JSON atau tampal ke kotak 2.
 // Contoh video storyboard (dijana dengan animatic.js daripada skrip contoh) untuk ditunjuk kepada pasukan
@@ -720,38 +784,55 @@ function showExample(agent) {
   var canUse = view === agent && !!$("#reply");
   openModal('<div class="ex-wrap"><div class="head"><h2>📄 ' + t("example_title") + " · " + t("nav_" + agent) + '</h2></div><div class="panel notice small">' + t("example_note") + '</div><div class="result">' + resultHtml(ex) + '</div>' + (agent === "content" ? exVideos() : "") + '<div class="row wrap" style="margin-top:12px"><button class="btn" id="exCopy">⧉ ' + t("example_copy") + "</button>" + (canUse ? '<button class="btn primary" id="exUse">' + t("example_use") + "</button>" : '<button class="btn primary" data-go="' + agent + '">' + t("example_open") + "</button>") + "</div></div>", function (el) {
     $("#exCopy", el).onclick = function () { copy(JSON.stringify(ex, null, 2)); };
-    var u = $("#exUse", el); if (u) u.onclick = function () { closeModal(); var r = $("#reply"); r.value = JSON.stringify(ex, null, 2); r.focus(); r.scrollIntoView({ block: "center" }); toast(t("example_pasted")); };
+    var u = $("#exUse", el); if (u) u.onclick = function () { closeModal(); setAgTab("man"); var r = $("#reply"); r.value = JSON.stringify(ex, null, 2); r.focus(); r.scrollIntoView({ block: "center" }); toast(t("example_pasted")); };
   });
 }
+// v5: halaman ejen - kepala berwarna, langkah 00-05, panel Jana dengan AI, tab Hasil / Cara manual
+var AGTAB = {}; // tab dipilih bagi setiap ejen (sesi ini sahaja)
+function setAgTab(tab) {
+  if (!AGENTS[view]) return; AGTAB[view] = tab === "man" ? "man" : "res";
+  $$("[data-tab]").forEach(function (b) { var on = b.getAttribute("data-tab") === AGTAB[view]; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+  var m = $("#tabMan"), r = $("#tabRes"); if (m) m.hidden = AGTAB[view] !== "man"; if (r) r.hidden = AGTAB[view] !== "res";
+}
+function stepperHtml(cur) {
+  return '<nav class="stepper" aria-label="Flow">' + ["ideas", "research", "plan", "content", "creator", "ads"].map(function (a) {
+    var dn = a !== "creator" && stepDone(a), on = a === cur;
+    return '<button class="sp' + (on ? " on" : dn ? " done" : "") + '" data-go="' + a + '"' + (on ? ' aria-current="step"' : "") + '><span class="sp-d">' + (dn && !on ? ico("check") : AG[a].n) + '</span><span class="sp-l">' + esc(t("nav_" + a)) + "</span></button>";
+  }).join("") + "</nav>";
+}
 function renderAgent() {
-  var agent = view, A = AGENTS[agent], c = ctx(), R = c.res;
+  var agent = view, A = AG[agent], c = ctx(), R = c.res;
   if (agent === "content" && !cDate) cDate = today();
   var saved = agent === "content" ? (R.content || {})[cDate] : R[agent];
   var prompt = PROMPTS[agent](ctx());
-  $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">' + A.step + " · " + t("ai_agent") + "</div><h1>" + A.ic + " " + t("nav_" + agent) + '</h1><div class="muted small">' + t("agent_desc_" + agent) + "</div></div>" + '<button class="btn sm" data-ex="' + agent + '">📄 ' + t("example_btn") + "</button>" +
-    (agent === "content" ? '<label class="f inline"><span>' + t("date") + '</span><input type="date" id="cDate" value="' + esc(cDate) + '"></label>' : "") + "</div>" +
-    (!c.profile.business ? '<div class="panel warn small">' + t("profile_warn") + ' <a href="#settings" data-go="settings"><b>' + t("nav_settings") + "</b></a></div>" : "") +
-    '<div class="split">' + '<div class="panel step-panel"><div class="stephead"><span class="n">1</span><h2>' + t("step_prompt") + '</h2></div><textarea id="prompt" rows="9" readonly>' + esc(prompt) + '</textarea><div class="small muted" style="margin:4px 0 8px">' + prompt.length.toLocaleString() + " " + t("chars") + "</div>" + aiLinks("agLinks") + "</div>" +
-    '<div class="panel step-panel"><div class="stephead"><span class="n">2</span><h2>' + t("step_paste") + '</h2></div><textarea id="reply" rows="6" placeholder="{ ... }"></textarea><div class="row wrap" style="margin-top:8px"><button class="btn primary" id="saveReply">' + t("save_result") + "</button>" + (saved ? '<button class="btn bad" id="clearRes">' + t("clear_result") + "</button>" : "") + "</div></div>" +
-    '</div>' + '<div class="panel step-panel"><div class="stephead"><span class="n">3</span><h2>' + t("step_result") + "</h2>" + (saved ? '<span class="small muted">' + t("saved_at") + " " + fmtTime(saved.savedAt) + "</span>" : "") + "</div>" +
-    (saved ? '<div class="result">' + (saved.data ? resultHtml(saved.data) : '<div class="panel warn small">' + t("raw_only") + '</div><pre class="raw">' + esc(saved.raw) + "</pre>") + "</div>" : '<div class="empty small">' + t("no_result") + "</div>") + "</div>";
+  if (!AGTAB[agent]) AGTAB[agent] = saved ? "res" : "man";
+  var tab = AGTAB[agent], nx = NEXT[agent];
+  var aiGo = aiUrl() && canEdit() ? '<div class="panel ai-go"><span class="ai-go-ic">' + ico("spark") + '</span><div class="ai-go-txt"><h2>' + t("ai_go_title") + '</h2><div class="small">' + t("ai_go_desc") + '</div><div class="ai-meta"><span>' + ico("clock") + t("ai_meta_time") + "</span><span>" + ico("globe") + t("ai_meta_web") + "</span><span>" + ico("check") + t("ai_meta_save") + '</span></div></div><button class="btn ai-go-btn" id="aiRun">' + ico("spark") + t("ai_go_btn") + "</button></div>" : "";
+  $("#main").innerHTML = '<div class="head page-head ag-head"><span class="ag-ic c-' + A.c + '">' + ico(A.ic) + '</span><div class="ag-tt"><div class="caps">' + t("step_n", { n: A.n }) + " · " + t("ai_agent") + "</div><h1>" + t("nav_" + agent) + '</h1><div class="muted">' + t("agent_desc_" + agent) + '</div></div><div class="ag-acts"><button class="btn" data-ex="' + agent + '">' + ico("file") + t("example_btn") + "</button>" +
+    (agent === "content" ? '<label class="f inline"><span>' + t("date") + '</span><input type="date" id="cDate" value="' + esc(cDate) + '"></label>' : "") + "</div></div>" + stepperHtml(agent) +
+    (!c.profile.business ? '<div class="panel warn small pwarn">' + ico("sliders") + "<span>" + t("profile_warn") + '</span> <a href="#settings" data-go="settings"><b>' + t("nav_settings") + "</b> " + ico("arrow") + "</a></div>" : "") + aiGo +
+    '<div class="tabs" role="tablist"><button role="tab" data-tab="res" class="' + (tab === "res" ? "on" : "") + '">' + ico("spark") + t("tab_result") + '</button><button role="tab" data-tab="man" class="' + (tab === "man" ? "on" : "") + '">' + ico("copy") + t("tab_manual") + "</button></div>" +
+    '<div id="tabMan"' + (tab === "man" ? "" : " hidden") + '><div class="split">' + '<div class="panel step-panel"><div class="stephead"><span class="n">1</span><h2>' + t("step_prompt") + '</h2></div><textarea id="prompt" rows="9" readonly>' + esc(prompt) + '</textarea><div class="small muted" style="margin:4px 0 8px">' + prompt.length.toLocaleString() + " " + t("chars") + "</div>" + aiLinks("agLinks") + "</div>" +
+    '<div class="panel step-panel"><div class="stephead"><span class="n">2</span><h2>' + t("step_paste") + '</h2></div><textarea id="reply" rows="6" placeholder="{ ... }"></textarea><div class="row wrap" style="margin-top:8px"><button class="btn primary" id="saveReply">' + t("save_result") + "</button>" + (saved ? '<button class="btn bad" id="clearRes">' + t("clear_result") + "</button>" : "") + "</div></div></div></div>" +
+    '<div id="tabRes"' + (tab === "res" ? "" : " hidden") + '><div class="panel step-panel res-panel"><div class="res-head"><div><h2>' + t("res_title", { name: t("nav_" + agent) }) + "</h2>" + (saved ? '<div class="small muted">' + t("saved_at") + " " + fmtTime(saved.savedAt) + "</div>" : "") + "</div>" + (saved ? '<span class="chip ok">' + ico("check") + t("saved") + "</span>" : "") + "</div>" +
+    (saved ? '<div class="result">' + (saved.data ? resultHtml(saved.data) : '<div class="panel warn small">' + t("raw_only") + '</div><pre class="raw">' + esc(saved.raw) + "</pre>") + "</div>" +
+      (nx ? '<div class="res-acts"><button class="btn" data-copy="' + esc(saved.raw || "") + '">' + ico("copy") + t("copy") + '</button><span class="grow"></span><button class="btn primary" data-go="' + nx + '">' + t("next_to", { name: t("nav_" + nx) }) + ico("arrow") + "</button></div>" : "")
+      : '<div class="empty big-empty"><span class="em-ic">' + ico("spark") + "</span><b>" + t("no_result") + "</b><span>" + t(aiGo ? "no_result_ai" : "no_result_man") + '</span><button class="btn" data-tab="man">' + ico("copy") + t("tab_manual") + "</button></div>") + "</div></div>";
   bindAiLinks($("#main"), "agLinks", function () { return $("#prompt").value; });
-  if (aiUrl() && canEdit()) {
-    // Panel utama: jana terus dengan AI (proksi Apps Script) dan simpan hasil serta-merta.
-    $("#main .page-head").insertAdjacentHTML("afterend", '<div class="panel ai-go"><div class="ai-go-txt"><h2>⚡ ' + t("ai_go_title") + '</h2><div class="small">' + t("ai_go_desc") + '</div></div><button class="btn primary ai-go-btn" id="aiRun">⚡ ' + t("ai_go_btn") + "</button></div>");
+  if (aiGo) {
     var job = jobOf(agent, cDate);
     if (job) { var gb = $("#aiRun"); gb.disabled = true; gb.classList.add("is-busy"); gb.innerHTML = "⏳ " + t("ai_go_busy") + ' <span data-job="' + esc(jobKey(agent, cDate)) + '">' + Math.round((Date.now() - job.t0) / 1000) + "s</span>"; $("#main .ai-go-txt .small").textContent = t("job_bg"); }
-    $("#aiRun").onclick = function () { startJob(agent, cDate, $("#prompt").value); };
+    $("#aiRun").onclick = function () { AGTAB[agent] = "res"; startJob(agent, cDate, $("#prompt").value); };
   }
   if (agent === "ideas") {
-    var anc = $("#main .ai-go");
-    if (anc) anc.insertAdjacentHTML("beforebegin", ideaPanelHtml()); else $("#main .page-head").insertAdjacentHTML("afterend", ideaPanelHtml());
+    var anc = $("#main .ai-go") || $("#main .tabs");
+    anc.insertAdjacentHTML("beforebegin", ideaPanelHtml());
     bindIdeas();
   }
   var cd = $("#cDate"); if (cd) cd.onchange = function () { cDate = cd.value || today(); render(); };
   $("#saveReply").onclick = function () {
     var raw = $("#reply").value.trim(); if (!raw) return toast(t("paste_first"), true);
-    var data = saveResult(agent, cDate, raw);
+    var data = saveResult(agent, cDate, raw); AGTAB[agent] = "res";
     toast(data ? t("saved") : t("saved_raw"), !data); render();
   };
   var cl = $("#clearRes"); if (cl) cl.onclick = function () { if (!confirm(t("confirm_clear"))) return; var res = cget("mk_res", {}); if (agent === "content") delete (res.content || {})[cDate]; else delete res[agent]; cset("mk_res", res); render(); };
@@ -847,7 +928,7 @@ function renderCreator() {
   var done = shots.filter(function (s) { return fm[s.id]; }).length;
   var metrics = cget("mk_metrics", []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 30);
   var plats = P().platforms.length ? P().platforms : ["TikTok", "Instagram", "Facebook"];
-  $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">04 · ' + t("human") + "</div><h1>🎬 " + t("nav_creator") + '</h1><div class="muted small">' + t("agent_desc_creator") + '</div></div><label class="f inline"><span>' + t("date") + '</span><input type="date" id="cDate" value="' + esc(cDate) + '"></label></div>' +
+  $("#main").innerHTML = '<div class="head page-head ag-head"><span class="ag-ic c-blue">' + ico("video") + '</span><div class="ag-tt"><div class="caps">' + t("step_n", { n: "04" }) + " · " + t("human") + "</div><h1>" + t("nav_creator") + '</h1><div class="muted">' + t("agent_desc_creator") + '</div></div><label class="f inline"><span>' + t("date") + '</span><input type="date" id="cDate" value="' + esc(cDate) + '"></label></div>' + stepperHtml("creator") +
     '<div class="panel"><div class="head"><h2>' + t("shot_list") + '</h2><span class="chip ' + (shots.length && done === shots.length ? "ok" : "") + '">' + done + "/" + shots.length + "</span></div>" +
     (!shots.length ? '<div class="empty small">' + t("no_pack") + ' <a href="#content" data-go="content"><b>' + t("nav_content") + "</b></a></div>" :
       '<div class="progress"><i style="width:' + Math.round(done / shots.length * 100) + '%"></i></div><ul class="shots">' + shots.map(function (s) {
@@ -875,7 +956,7 @@ function renderOwner() {
       '<div class="row wrap"><input type="text" data-note="' + esc(a.id) + '" placeholder="' + esc(t("owner_note")) + '" value="' + esc(a.note || "") + '" style="flex:1;min-width:160px">' + (canApprove() ? '<button class="btn sm ok" data-decide="approved" data-id="' + esc(a.id) + '">✓ ' + t("approve") + '</button><button class="btn sm bad" data-decide="rejected" data-id="' + esc(a.id) + '">✕ ' + t("reject") + '</button><button class="btn sm ghost" data-decide="del" data-id="' + esc(a.id) + '">🗑</button>' : '<span class="small muted">' + t("owner_only") + "</span>") + '</div></div>';
   };
   var pend = list.filter(function (a) { return a.status === "pending"; }), rest = list.filter(function (a) { return a.status !== "pending"; });
-  $("#main").innerHTML = '<div class="head page-head"><div><div class="caps">06 · ' + t("human") + "</div><h1>✅ " + t("nav_owner") + '</h1><div class="muted small">' + t("agent_desc_owner") + '</div></div><button class="btn sm" id="decAdd">+ ' + t("add") + "</button></div>" +
+  $("#main").innerHTML = '<div class="head page-head ag-head"><span class="ag-ic c-green">' + ico("checkc") + '</span><div class="ag-tt"><div class="caps">' + t("step_n", { n: "06" }) + " · " + t("human") + "</div><h1>" + t("nav_owner") + '</h1><div class="muted">' + t("agent_desc_owner") + '</div></div><button class="btn sm" id="decAdd">+ ' + t("add") + "</button></div>" +
     (pend.length ? '<div class="dec-grid">' + pend.map(card).join("") + "</div>" : '<div class="empty">' + t("none_pending") + "</div>") + (rest.length ? '<h3 style="margin:18px 2px 8px">' + t("history") + "</h3>" + '<div class="dec-grid">' + rest.map(card).join("") + "</div>" : "");
   $$("[data-decide]").forEach(function (b) {
     b.onclick = function () {
