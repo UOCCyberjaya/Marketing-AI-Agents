@@ -247,6 +247,7 @@ function renderChrome() {
   $("#sideLogoTxt").innerHTML = "<b>Marketing Flow</b><small>" + t("tagline") + "</small>";
   $("#menuClose").title = t("menu_close"); $("#menuBtn").title = t("menu"); $("#scrim").title = t("menu_close");
   var f = $("#sideFoot"); f.textContent = "University of Cyberjaya";
+  var ib = $("#installBtn"); if (ib) { ib.title = t("install_app"); ib.querySelector("span").textContent = t("install_app"); } refreshInstall();
 }
 function go(v, s) {
   if (!v) return; view = v; sub = s || null;
@@ -279,6 +280,7 @@ document.addEventListener("click", function (e) {
   if (T.closest("#menuClose")) closeMenu();
   if (T.classList.contains("scrim")) document.body.classList.remove("menu-open");
   if (T.closest("#userBtn")) userModal();
+  if (T.closest(".install-btn")) doInstall();
   if (T.closest("#logoutBtn") || T.closest("[data-logout]")) logout();
 });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeModal(); document.body.classList.remove("menu-open"); } });
@@ -324,7 +326,8 @@ function showLogin() {
     '<form id="loginF"><label class="f"><span>' + t("login_pick") + '</span><select id="loginWho" autocomplete="username" required><option value="">' + esc(t("login_ph")) + '</option>' + STAFF.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === localStorage.getItem("mk_last") ? " selected" : "") + ">" + esc(s.name) + "</option>"; }).join("") + "</select></label>" +
     
     '<label class="f"><span>' + t("password") + '</span><input type="password" id="loginPw" autocomplete="current-password" required></label>' +
-    '<button class="btn primary" type="submit" style="width:100%;min-height:46px">' + t("login") + '</button></form></div>';
+    '<button class="btn primary" type="submit" style="width:100%;min-height:46px">' + t("login") + '</button></form><button type="button" class="btn ghost install-btn login-install" hidden>📲 ' + t("install_app") + "</button></div>";
+  refreshInstall();
   $("#loginF").onsubmit = function (e) {
     e.preventDefault();
     var f = cget("mk_fail", { n: 0, until: 0 }); if (Date.now() < f.until) return loginPopup(t("login_locked", { s: Math.ceil((f.until - Date.now()) / 1000) }));
@@ -380,6 +383,19 @@ function aiRun(prompt, done) {
   openModal('<div class="head"><h2>⚡ ' + t("ai_run") + '</h2></div><label class="f"><span>' + t("password") + '</span><input type="password" id="aiPw" autocomplete="current-password"></label><div class="small muted">' + t("ai_pw_hint") + '</div><div class="row" style="margin-top:12px"><button class="btn primary" id="aiGo">' + t("ai_run") + '</button><button class="btn" data-close>' + t("cancel") + "</button></div>", function (el) {
     $("#aiGo", el).onclick = function () { var v = $("#aiPw", el).value; if (!v) return; closeModal(); go(v); };
   });
+}
+// ---------- pasang sebagai app (PWA): Android/desktop guna dialog install; iPhone/iPad tunjuk langkah Add to Home Screen ----------
+var DEFER_INSTALL = null;
+function isStandalone() { return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
+function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+function canOfferInstall() { return !isStandalone() && (!!DEFER_INSTALL || isIOS() || /android/i.test(navigator.userAgent)); }
+function refreshInstall() { $$(".install-btn").forEach(function (b) { b.hidden = !canOfferInstall(); }); }
+window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); DEFER_INSTALL = e; refreshInstall(); });
+window.addEventListener("appinstalled", function () { DEFER_INSTALL = null; refreshInstall(); toast(t("installed")); });
+function doInstall() {
+  if (DEFER_INSTALL) { DEFER_INSTALL.prompt(); DEFER_INSTALL.userChoice.then(function () { DEFER_INSTALL = null; refreshInstall(); }); return; }
+  var ios = isIOS();
+  openModal('<div class="head"><h2>📲 ' + t("install_title") + '</h2></div><div class="install-how"><img src="icons/icon-192.png" alt="" class="install-ic"><ol class="how">' + (ios ? [1, 2, 3] : [1, 2, 3]).map(function (i) { return "<li>" + t((ios ? "install_ios_" : "install_and_") + i) + "</li>"; }).join("") + '</ol></div><div class="small muted">' + t(ios ? "install_ios_note" : "install_and_note") + '</div><div class="row" style="margin-top:14px"><button class="btn primary" data-close>OK</button></div>');
 }
 function logout() { closeModal(); localStorage.removeItem("mk_user"); document.body.classList.remove("menu-open"); showLogin(); }
 
@@ -812,5 +828,6 @@ function boot() {
   if (!D) { $("#app").hidden = false; $("#main").innerHTML = '<div class="panel warn">' + t("load_fail") + "<br><small>data.js</small></div>"; renderChrome(); return; }
   kinds.forEach(function (k) { SEED[k] = D[k] || []; });
   if (me()) { $("#app").hidden = false; render(); loadPhotos(); } else showLogin();
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(function () {});
 }
 boot();

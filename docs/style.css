@@ -285,3 +285,11 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 /* v3.3: senarai nama log masuk (select) - jelas di telefon & laptop; 16px elak zoom iPhone */
 #loginWho, #loginPw { font-size: 16px; min-height: 48px; }
 #loginWho { appearance: auto; background: #fff; cursor: pointer; color: var(--text); }
+
+/* v3.4: butang pasang app (PWA) */
+.install-btn { white-space: nowrap; }
+.login-install { display: flex; width: 100%; margin-top: 10px; color: var(--navy2); font-weight: 700; }
+.install-how { display: flex; gap: 14px; align-items: flex-start; }
+.install-ic { width: 64px; height: 64px; border-radius: 16px; box-shadow: var(--shadow2); flex: none; }
+@media (max-width: 600px) { #installBtn span { display: none; } }
+@media (display-mode: standalone) { .install-btn { display: none !important; } .topbar { padding-top: env(safe-area-inset-top); height: calc(56px + env(safe-area-inset-top)); } }
