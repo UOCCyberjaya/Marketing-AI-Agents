@@ -3,6 +3,71 @@
 // Contoh sahaja: tiada tuntutan angka (ranking, kebolehpekerjaan, biasiswa) dan tidak disimpan sebagai data.
 "use strict";
 window.AI_EXAMPLES = {
+  ideas: {
+    "summary": "Contoh berdasarkan data Instagram 7 hari lepas (akaun kita, 2 akaun pesaing dan hashtag #sambungbelajar). Video pendek yang menunjukkan kehidupan pelajar sebenar dan post soal-jawab mendapat interaksi paling tinggi; post poster bertulis banyak mendapat interaksi paling rendah.",
+    "patterns": [
+      {
+        "pattern": "Vlog 'sehari sebagai pelajar' 20-35 saat",
+        "evidence": "3 daripada 5 post teratas ialah Reels vlog pelajar, purata 2.4x interaksi berbanding poster",
+        "source": "Pesaing @contoh.uni dan akaun kita"
+      },
+      {
+        "pattern": "Hook soalan pada saat pertama",
+        "evidence": "Post bermula dengan soalan (cth. 'Belum pasti nak sambung ke mana?') mendapat komen 3x lebih banyak",
+        "source": "Hashtag #sambungbelajar"
+      },
+      {
+        "pattern": "Carousel tip praktikal yang boleh disimpan",
+        "evidence": "Carousel '5 perkara sebelum pilih program' antara post paling banyak komen minggu ini",
+        "source": "Pesaing @contoh.kolej"
+      }
+    ],
+    "ideas": [
+      {
+        "title": "Sehari di UoC: pelajar tahun 1",
+        "platform": "TikTok / Reels",
+        "format": "Vlog 30s",
+        "hook": "Jom ikut saya sehari di kampus",
+        "angle": "Suasana santai dan kemudahan sebenar, bukan iklan",
+        "why_it_works": "Format vlog pelajar paling tinggi interaksi dalam data",
+        "inspired_by": "Corak vlog pelajar (pesaing + akaun kita)"
+      },
+      {
+        "title": "Pensyarah jawab soalan lepasan sekolah",
+        "platform": "Instagram Reels",
+        "format": "Soal-jawab 45s",
+        "hook": "Soalan paling kerap kami terima minggu ini",
+        "angle": "Pakar UoC menjawab dengan tenang dan jelas",
+        "why_it_works": "Post soal-jawab mendapat komen paling banyak",
+        "inspired_by": "Hashtag #sambungbelajar"
+      },
+      {
+        "title": "5 perkara sebelum pilih program",
+        "platform": "Instagram",
+        "format": "Carousel 6 slaid",
+        "hook": "Simpan post ini untuk nanti",
+        "angle": "Panduan neutral yang membantu, bukan jualan",
+        "why_it_works": "Carousel tip banyak disimpan dan dikongsi",
+        "inspired_by": "Pesaing @contoh.kolej (diadaptasi, bukan disalin)"
+      }
+    ],
+    "hashtags": [
+      "#UoC",
+      "#UniversityofCyberjaya",
+      "#SehariDiUoC",
+      "#SambungBelajar",
+      "#OpenDayUoC"
+    ],
+    "best_times": [
+      "Isnin-Khamis 20:30-22:00",
+      "Sabtu 11:00-13:00"
+    ],
+    "avoid": [
+      "Jangan guna isu kebocoran SPM 2026, hashtag berkaitan, atau menyindir calon dan KPM",
+      "Jangan salin post pesaing; ambil corak, bukan kandungan",
+      "Elakkan poster dengan teks panjang"
+    ]
+  },
   research: {
     summary: "Minggu ini lepasan SPM dan ibu bapa aktif mencari maklumat pilihan selepas SPM, yuran dan lawatan kampus. Format yang paling banyak ditonton ialah video 'sehari dalam hidup' pelajar sebenar dan soal jawab ringkas. (Contoh: sahkan setiap trend dengan carian sebenar sebelum digunakan.)",
     trends: [

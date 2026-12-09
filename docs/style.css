@@ -317,3 +317,16 @@ html { scroll-behavior: auto; } .reclist, .cards { contain: layout style; }
 .ex-vid { margin: 0; }
 .ex-vid video { width: 100%; max-height: 520px; aspect-ratio: 9 / 16; background: #1d1430; border-radius: 12px; display: block; }
 .ex-vid figcaption { font-size: 13px; margin-top: 6px; color: var(--muted); }
+
+/* v3.9 - Idea Content: data Instagram melalui Sambungan Meta */
+.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 4px; }
+.chk input { width: 18px; height: 18px; }
+.ig-filter { margin: 12px 0 4px; }
+.ig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+.ig-card { border: 1px solid var(--line, #e4dcf0); border-radius: 14px; padding: 12px; background: var(--card, #fff); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ig-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.ig-cap { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; flex: 1; }
+.ig-stats { font-weight: 700; font-size: 14px; }
+.chip.ig-own { background: #e6f6ee; color: #146c43; }
+.chip.ig-tag { background: #eaf0ff; color: #2747a8; }
+.chip.ig-rival { background: #fff1e0; color: #8a4b00; }

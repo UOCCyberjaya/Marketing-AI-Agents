@@ -1,9 +1,10 @@
-// prompts.js - penjana prompt untuk 4 ejen AI (tanpa panggilan API).
+// prompts.js - penjana prompt untuk 5 ejen AI (Idea, Research, Manager, Content, Ads) (tanpa panggilan API).
 // Pengguna menyalin prompt ke AI pilihan sendiri (Claude, ChatGPT, Gemini...) dan menampal jawapan JSON semula.
 "use strict";
 var DAY_NAMES = ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"];
 
 var SCHEMAS = {
+  ideas: '{"summary":"","patterns":[{"pattern":"","evidence":"","source":""}],"ideas":[{"title":"","platform":"","format":"","hook":"","angle":"","why_it_works":"","inspired_by":""}],"hashtags":[""],"best_times":[""],"avoid":[""]}',
   research: '{"summary":"","trends":[{"title":"","why_it_matters":"","source":""}],"search_queries":[{"query":"","intent":""}],"competitor_moves":[""],"opportunities":[""],"hooks":[""],"avoid":[""]}',
   plan: '{"week_start":"YYYY-MM-DD","theme":"","goal":"","kpis":[{"name":"","target":""}],"pillars":[""],"schedule":[{"day":"","platform":"","format":"","idea":"","cta":""}],"budget":{"ads_rm":0,"note":""},"big_decisions":[{"title":"","detail":"","amount_rm":0,"needs_owner":true}],"brief_for_content":"","brief_for_ads":"","manager_note":""}',
   content: '{"date":"YYYY-MM-DD","focus":"","posts":[{"platform":"","format":"","hook":"","caption":"","hashtags":[""],"cta":"","best_time":""}],"shot_list":[{"id":"S1","scene":"","shot_type":"","duration_s":0,"props":"","talent":"","notes":""}],"video_scripts":[{"title":"","platform":"","length_s":0,"hook":"","scenes":[{"time":"0-3s","shot_id":"S1","visual":"","on_screen_text":"","voiceover":""}],"music":"","edit_notes":"","master_file":""}],"poster_briefs":[{"title":"","headline":"","subheadline":"","visual_direction":"","size":""}],"creator_tips":[""]}',
@@ -21,6 +22,20 @@ function langBase(lang) {
 }
 function todayISO() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 
+// Penapis isu sensitif (peraturan SPM): post yang menyentuh isu kebocoran SPM 2026 tidak dijadikan idea
+var SENSITIVE_RE = /bocor|kebocoran|\bleak|spm\s*2026|#spm\b/i;
+// metaText: ringkasan data Instagram (halaman Idea Content, melalui Sambungan Meta) untuk dimasukkan ke prompt
+function metaText(m, max) {
+  if (!m || !m.items || !m.items.length) return "";
+  var lab = { own: "our account", tag: "hashtag #", rival: "competitor @" };
+  var items = m.items.filter(function (x) { return !SENSITIVE_RE.test(x.caption || ""); }).sort(function (a, b) { return b.score - a.score; }).slice(0, max || 25);
+  var acc = (m.accounts || []).map(function (a) { return "@" + a.username + ": " + a.followers + " followers, " + a.posts + " posts, avg engagement " + a.avgEng + "/post"; });
+  return "Fetched " + String(m.fetchedAt || "").slice(0, 16).replace("T", " ") + (m.acct && m.acct.igUser ? " (our account @" + m.acct.igUser + ", " + m.acct.followers + " followers)" : "") + "\n" +
+    (acc.length ? "Competitor accounts:\n" + acc.join("\n") + "\n" : "") +
+    "Top posts by engagement (likes + 3 x comments):\n" + items.map(function (x, i) {
+      return (i + 1) + ". [" + (lab[x.src] || x.src) + (x.src === "own" ? "" : x.key) + "] " + x.type + ", " + (x.likes == null ? "likes hidden" : x.likes + " likes") + ", " + x.comments + " comments, " + String(x.ts).slice(0, 10) + " - " + String(x.caption || "").replace(/\s+/g, " ").slice(0, 180) + (x.url ? " (" + x.url + ")" : "");
+    }).join("\n");
+}
 function profileText(p) {
   return [
     "Brand: " + (p.brand || "(not filled in)"),
@@ -48,10 +63,24 @@ function jsonOf(x) { return JSON.stringify(x, null, 1); }
 
 // ctx: {profile, res:{research,plan,content:{date:...},ads}, metrics, decisions, filmed, notes, bigBudgetRM}
 var PROMPTS = {
+  ideas: function (c) {
+    var p = c.profile, data = metaText(c.meta, 30), r = c.res.ideas;
+    var sys = "You are the Content Ideas agent. You study real Instagram posts (our own account, competitor accounts and hashtags, fetched through the Meta Graph API) and turn what is working into fresh, original content ideas for this business. Find the patterns behind the best posts (format, hook style, topic, length, caption style, posting time) and cite the post or account each pattern comes from. Never copy a competitor's post: adapt the idea to our brand, audience and USP. Each idea must be filmable by one content creator with a phone. If no Instagram data is provided, say so in the summary and base the ideas on the profile, marking them as unverified. " + langRule(p.language);
+    var user = [
+      "Today: " + todayISO(),
+      "Business profile:\n" + profileText(p),
+      "Instagram data:\n" + (data || "None fetched yet."),
+      "Previous ideas (do not repeat):\n" + (r && r.data ? (r.data.ideas || []).map(function (x) { return "- " + x.title; }).join("\n") : "None"),
+      "Give 8-10 ideas across " + ((p.platforms || []).join(", ") || "TikTok, Instagram, Facebook") + "."
+    ].join("\n\n");
+    return assemble(sys, user, "ideas");
+  },
   research: function (c) {
     var p = c.profile;
     var sys = "You are the Research agent for a small business marketing team in " + (p.location || "Malaysia") + ". Today is " + todayISO() + ". Use web search (if your tool has it) to find what is trending this week and what people are searching for, relevant to this business. Be concrete and recent. Cite the source (site name or URL) for every finding. If you cannot browse the web, say so in the summary and base your answer on what you know, marking items as unverified. " + langRule(p.language);
-    var user = "Business profile:\n" + profileText(p) + "\n\nFind: (1) 4-6 current trends/formats on " + (p.platforms || []).join(", ") + " relevant to this business, (2) 5-8 search queries people type for this kind of product/service in " + (p.location || "Malaysia") + ", (3) what competitors are doing, (4) opportunities for this week, (5) 5 hook lines, (6) things to avoid.";
+    var user = "Business profile:\n" + profileText(p) + "\n\nFind: (1) 4-6 current trends/formats on " + (p.platforms || []).join(", ") + " relevant to this business, (2) 5-8 search queries people type for this kind of product/service in " + (p.location || "Malaysia") + ", (3) what competitors are doing, (4) opportunities for this week, (5) 5 hook lines, (6) things to avoid." +
+      (c.meta && c.meta.items ? "\n\nReal Instagram data (Meta Graph API) - use it as evidence for trends and competitor moves, citing the post URL:\n" + metaText(c.meta, 20) : "") +
+      (c.res.ideas && c.res.ideas.data ? "\n\nContent ideas from the Ideas agent:\n" + jsonOf({ patterns: c.res.ideas.data.patterns, ideas: (c.res.ideas.data.ideas || []).map(function (x) { return x.title + " - " + x.hook; }) }) : "");
     return assemble(sys, user, "research");
   },
   plan: function (c) {
@@ -79,6 +108,7 @@ var PROMPTS = {
       "Business profile:\n" + profileText(p),
       "Weekly plan and brief:\n" + (plan && plan.data ? jsonOf(plan.data) : "No plan yet - create a sensible day of content from the profile."),
       "Research hooks/trends:\n" + (r && r.data ? jsonOf({ hooks: r.data.hooks, trends: r.data.trends, avoid: r.data.avoid }) : "None"),
+      "Content ideas from the Ideas agent (based on real Instagram posts):\n" + (c.res.ideas && c.res.ideas.data ? jsonOf({ patterns: c.res.ideas.data.patterns, ideas: c.res.ideas.data.ideas, hashtags: c.res.ideas.data.hashtags, best_times: c.res.ideas.data.best_times }) : "None"),
       "Recent content (avoid repeating):\n" + (recent.length ? recent.join("\n") : "None")
     ].join("\n\n");
     return assemble(sys, user, "content");

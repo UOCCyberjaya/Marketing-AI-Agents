@@ -218,12 +218,12 @@ var NAV = [
   { group: "g_seg" },
   { id: "sekolah", ic: "🏫" }, { id: "sponsorship", ic: "🎓" }, { id: "agensi", ic: "🏛️" }, { id: "terpilih", ic: "⭐" },
   { group: "g_ai" },
-  { id: "flow", ic: "🤖", sub: ["research", "plan", "content", "creator", "ads", "owner"] },
+  { id: "flow", ic: "🤖", sub: ["ideas", "research", "plan", "content", "creator", "ads", "owner"] },
   { group: "g_sys" },
   { id: "settings", ic: "⚙️", owner: true }
 ];
-var SUBIC = { research: "🔎", plan: "🗺️", content: "✍️", creator: "🎬", ads: "📣", owner: "✅" };
-var VIEWS = ["home", "sekolah", "sponsorship", "agensi", "terpilih", "flow", "research", "plan", "content", "creator", "ads", "owner", "settings"];
+var SUBIC = { ideas: "💡", research: "🔎", plan: "🗺️", content: "✍️", creator: "🎬", ads: "📣", owner: "✅" };
+var VIEWS = ["home", "sekolah", "sponsorship", "agensi", "terpilih", "flow", "ideas", "research", "plan", "content", "creator", "ads", "owner", "settings"];
 function pendingCount() { return cget("mk_dec", []).filter(function (a) { return a.status === "pending"; }).length; }
 function navHtml() {
   var out = "", pend = pendingCount();
@@ -404,9 +404,9 @@ function logout() { closeModal(); localStorage.removeItem("mk_user"); document.b
 // ---------- render ----------
 function render() {
   if (view === "settings" && !isOwner()) view = "home";
-  if (!canEdit() && ["flow","research","plan","content","creator","ads","owner","terpilih_x"].indexOf(view) >= 0) view = "home";
+  if (!canEdit() && ["flow","ideas","research","plan","content","creator","ads","owner","terpilih_x"].indexOf(view) >= 0) view = "home";
   renderChrome();
-  var fn = { home: renderHome, sekolah: renderSeg, sponsorship: renderSeg, agensi: renderSeg, terpilih: renderSeg, flow: renderFlow, research: renderAgent, plan: renderAgent, content: renderAgent, ads: renderAgent, creator: renderCreator, owner: renderOwner, settings: renderSettings }[view] || renderHome;
+  var fn = { home: renderHome, sekolah: renderSeg, sponsorship: renderSeg, agensi: renderSeg, terpilih: renderSeg, flow: renderFlow, ideas: renderAgent, research: renderAgent, plan: renderAgent, content: renderAgent, ads: renderAgent, creator: renderCreator, owner: renderOwner, settings: renderSettings }[view] || renderHome;
   fn();
 }
 
@@ -600,8 +600,8 @@ function bindAiLinks(root, id, getPrompt) {
 }
 
 // ===== AI Marketing =====
-var AGENTS = { research: { step: "01", ic: "🔎" }, plan: { step: "02", ic: "🗺️" }, content: { step: "03", ic: "✍️" }, ads: { step: "05", ic: "📣" } };
-function ctx() { var p = P(); return { profile: p, res: cget("mk_res", {}), metrics: cget("mk_metrics", []), decisions: cget("mk_dec", []), filmed: cget("mk_filmed", {}), notes: cget("mk_cnotes", {}), bigBudgetRM: p.bigBudgetRM, date: cDate || today() }; }
+var AGENTS = { ideas: { step: "00", ic: "💡" }, research: { step: "01", ic: "🔎" }, plan: { step: "02", ic: "🗺️" }, content: { step: "03", ic: "✍️" }, ads: { step: "05", ic: "📣" } };
+function ctx() { var p = P(); return { profile: p, res: cget("mk_res", {}), metrics: cget("mk_metrics", []), decisions: cget("mk_dec", []), filmed: cget("mk_filmed", {}), notes: cget("mk_cnotes", {}), meta: cget("mk_ideas", null), bigBudgetRM: p.bigBudgetRM, date: cDate || today() }; }
 function renderFlow() {
   var R = cget("mk_res", {}), pend = pendingCount();
   var node = function (id, step, human, done, extra) {
@@ -610,8 +610,8 @@ function renderFlow() {
   var arrow = '<span class="farrow">→</span>';
   $("#main").innerHTML = '<div class="head page-head"><div><h1>' + t("ttl_flow") + '</h1><div class="muted small">' + t("flow_desc") + "</div></div></div>" +
     (!P().brand || !P().business ? '<div class="panel warn small">' + t("profile_warn") + ' <a href="#settings" data-go="settings"><b>' + t("nav_settings") + "</b></a></div>" : "") +
-    '<div class="flow">' + node("research", "01", false, (R.research || {}).savedAt) + arrow + node("plan", "02", false, (R.plan || {}).savedAt) + arrow + node("content", "03", false, ((R.content || {})[today()] || {}).savedAt) + arrow + node("creator", "04", true, null, creatorProgress(today())) + arrow + node("ads", "05", false, (R.ads || {}).savedAt) + arrow + node("owner", "06", true, null, pend ? t("pending_n", { n: pend }) : t("none_pending")) + "</div>" +
-    '<div class="panel"><div class="head"><h2>📄 ' + t("example_all") + '</h2></div><div class="small muted" style="margin-bottom:10px">' + t("example_all_desc") + '</div><div class="row wrap">' + ["research", "plan", "content", "ads"].map(function (a) { return '<button class="btn" data-ex="' + a + '">' + SUBIC[a] + " " + t("nav_" + a) + "</button>"; }).join("") + "</div></div>" + '<div class="panel"><h2>' + t("how_title") + '</h2><ol class="how">' + [1, 2, 3, 4].map(function (i) { return "<li>" + t("how_" + i) + "</li>"; }).join("") + "</ol></div>";
+    '<div class="flow">' + node("ideas", "00", false, (R.ideas || {}).savedAt) + arrow + node("research", "01", false, (R.research || {}).savedAt) + arrow + node("plan", "02", false, (R.plan || {}).savedAt) + arrow + node("content", "03", false, ((R.content || {})[today()] || {}).savedAt) + arrow + node("creator", "04", true, null, creatorProgress(today())) + arrow + node("ads", "05", false, (R.ads || {}).savedAt) + arrow + node("owner", "06", true, null, pend ? t("pending_n", { n: pend }) : t("none_pending")) + "</div>" +
+    '<div class="panel"><div class="head"><h2>📄 ' + t("example_all") + '</h2></div><div class="small muted" style="margin-bottom:10px">' + t("example_all_desc") + '</div><div class="row wrap">' + ["ideas", "research", "plan", "content", "ads"].map(function (a) { return '<button class="btn" data-ex="' + a + '">' + SUBIC[a] + " " + t("nav_" + a) + "</button>"; }).join("") + "</div></div>" + '<div class="panel"><h2>' + t("how_title") + '</h2><ol class="how">' + [1, 2, 3, 4].map(function (i) { return "<li>" + t("how_" + i) + "</li>"; }).join("") + "</ol></div>";
 }
 // Contoh hasil ejen (examples.js): pratonton seperti hasil sebenar; boleh salin JSON atau tampal ke kotak 2.
 // Contoh video storyboard (dijana dengan animatic.js daripada skrip contoh) untuk ditunjuk kepada pasukan
@@ -653,6 +653,13 @@ function renderAgent() {
       aiRun($("#prompt").value, function (txt) { $("#reply").value = txt; $("#saveReply").click(); });
     };
   }
+  if (agent === "ideas") {
+    var anc = $("#main .ai-go");
+    if (anc) anc.insertAdjacentHTML("beforebegin", metaPanelHtml()); else $("#main .page-head").insertAdjacentHTML("afterend", metaPanelHtml());
+    bindMetaIdeas();
+  } else if ((agent === "research" || agent === "content") && c.meta && c.meta.items && c.meta.items.length) {
+    $("#main .page-head").insertAdjacentHTML("afterend", '<div class="panel notice small">' + t("meta_in_prompt", { n: c.meta.items.length, d: fmtTime(c.meta.fetchedAt) }) + ' <a href="#ideas" data-go="ideas"><b>' + t("nav_ideas") + "</b></a></div>");
+  }
   var cd = $("#cDate"); if (cd) cd.onchange = function () { cDate = cd.value || today(); render(); };
   $("#saveReply").onclick = function () {
     var raw = $("#reply").value.trim(); if (!raw) return toast(t("paste_first"), true);
@@ -663,6 +670,53 @@ function renderAgent() {
     toast(data ? t("saved") : t("saved_raw"), !data); render();
   };
   var cl = $("#clearRes"); if (cl) cl.onclick = function () { if (!confirm(t("confirm_clear"))) return; var res = cget("mk_res", {}); if (agent === "content") delete (res.content || {})[cDate]; else delete res[agent]; cset("mk_res", res); render(); };
+}
+// ---------- Idea Content: data Instagram melalui Sambungan Meta (proksi Apps Script, token tidak pernah di laman) ----------
+var META_F = "all";
+function metaQ() {
+  var d = (window.APP_CONFIG && APP_CONFIG.profile) || {};
+  return Object.assign({ tags: (d.metaTags || ["universitycyberjaya", "sambungbelajar", "kolejswasta"]).join(", "), rivals: (d.metaRivals || []).join(", "), own: true }, cget("mk_meta_q", {}));
+}
+function igUrl(u) { return /^https:\/\/(www\.)?instagram\.com\//.test(String(u || "")) ? u : ""; }
+function metaPanelHtml() {
+  var q = metaQ(), m = cget("mk_ideas", null), items = (m && m.items) || [];
+  var safe = items.filter(function (x) { return !SENSITIVE_RE.test(x.caption || ""); }), hidden = items.length - safe.length;
+  var srcLab = function (x) { return x.src === "own" ? t("meta_src_own") : x.src === "tag" ? "#" + x.key : "@" + x.key; };
+  var shown = safe.filter(function (x) { return META_F === "all" || x.src === META_F; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 36);
+  var cnt = function (k) { return safe.filter(function (x) { return k === "all" || x.src === k; }).length; };
+  var ic = { VIDEO: "🎥", IMAGE: "🖼️", CAROUSEL_ALBUM: "🗂️" };
+  var res = !m ? '<div class="empty small">' + t("meta_none") + "</div>" :
+    ((m.errors || []).length ? '<div class="panel warn small"><b>' + t("meta_errs") + '</b><ul class="bul">' + m.errors.map(function (e) { return "<li>" + esc((e.src === "tag" ? "#" : e.src === "rival" ? "@" : "") + e.key) + ": " + esc(e.error) + "</li>"; }).join("") + "</ul></div>" : "") +
+    ((m.accounts || []).length ? '<div class="tablewrap"><table class="tbl"><thead><tr><th>' + t("meta_account") + "</th><th>" + t("meta_followers") + "</th><th>" + t("meta_posts") + "</th><th>" + t("meta_avg") + "</th></tr></thead><tbody>" + m.accounts.map(function (a) { return "<tr><td><b>@" + esc(a.username) + "</b>" + (a.name ? ' <span class="muted small">' + esc(a.name) + "</span>" : "") + "</td><td>" + Number(a.followers).toLocaleString() + "</td><td>" + Number(a.posts).toLocaleString() + "</td><td>" + Number(a.avgEng).toLocaleString() + "</td></tr>"; }).join("") + "</tbody></table></div>" : "") +
+    '<div class="row wrap ig-filter">' + ["all", "own", "tag", "rival"].map(function (k) { return '<button class="btn sm' + (META_F === k ? " primary" : "") + '" data-mf="' + k + '">' + t(k === "all" ? "meta_all" : "meta_src_" + k) + " (" + cnt(k) + ")</button>"; }).join("") + "</div>" +
+    (hidden ? '<div class="small muted" style="margin:6px 0">🛡️ ' + t("meta_hidden", { n: hidden }) + "</div>" : "") +
+    '<div class="ig-grid">' + shown.map(function (x) {
+      var u = igUrl(x.url);
+      return '<div class="ig-card"><div class="ig-top"><span class="chip ig-' + esc(x.src) + '">' + esc(srcLab(x)) + '</span><span class="small muted">' + (ic[x.type] || "📄") + " " + esc(String(x.ts).slice(0, 10)) + '</span></div><div class="ig-cap">' + esc(String(x.caption || "").slice(0, 260)) + '</div><div class="ig-stats">❤ ' + (x.likes == null ? t("meta_likes_hidden") : Number(x.likes).toLocaleString()) + " · 💬 " + Number(x.comments).toLocaleString() + "</div>" + (u ? '<a class="small" href="' + esc(u) + '" target="_blank" rel="noopener">' + t("meta_open") + " ↗</a>" : "") + "</div>";
+    }).join("") + "</div>";
+  return '<div class="panel step-panel" id="metaIdeas"><div class="head"><h2>📡 ' + t("meta_data") + "</h2>" + (m ? '<span class="chip ok">' + t("meta_got", { n: items.length }) + " · " + fmtTime(m.fetchedAt) + (m.cached ? " · " + t("meta_cached") : "") + "</span>" : "") + "</div>" +
+    '<div class="small muted" style="margin-bottom:10px">' + t("meta_data_desc") + "</div>" +
+    (!aiUrl() ? '<div class="panel warn small">' + t("meta_no_url") + "</div>" : "") +
+    '<div class="grid2"><label class="f"><span>' + t("meta_tags") + '</span><input id="mqTags" value="' + esc(q.tags) + '" placeholder="universitycyberjaya, sambungbelajar"></label><label class="f"><span>' + t("meta_rivals") + '</span><input id="mqRivals" value="' + esc(q.rivals) + '" placeholder="' + esc(t("meta_rivals_ph")) + '"></label></div>' +
+    '<label class="chk"><input type="checkbox" id="mqOwn"' + (q.own ? " checked" : "") + "> " + t("meta_own") + "</label>" +
+    '<div class="row wrap" style="margin:10px 0"><button class="btn primary" id="mqGo"' + (aiUrl() ? "" : " disabled") + ">🔍 " + t("meta_go") + '</button><button class="btn" id="mqFresh"' + (aiUrl() ? "" : " disabled") + ">↻ " + t("meta_fresh") + "</button></div>" + res + "</div>";
+}
+function bindMetaIdeas() {
+  var box = $("#metaIdeas"); if (!box) return;
+  $$("[data-mf]", box).forEach(function (b) { b.onclick = function () { META_F = b.getAttribute("data-mf"); render(); }; });
+  var list = function (v, max) { return String(v || "").split(/[,\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, max); };
+  var go = function (fresh) {
+    var q = { tags: $("#mqTags").value, rivals: $("#mqRivals").value, own: $("#mqOwn").checked };
+    cset("mk_meta_q", q);
+    var b = $(fresh ? "#mqFresh" : "#mqGo"), label = b.textContent; b.disabled = true; b.textContent = "⏳ " + t("meta_busy");
+    aiCall({ aiAction: "metaIdeas", tags: list(q.tags, 5), rivals: list(q.rivals, 6), own: q.own, fresh: !!fresh }, function (j) {
+      if (document.body.contains(b)) { b.disabled = false; b.textContent = label; }
+      if (!j) return;
+      cset("mk_ideas", j.data); META_F = "all"; toast(t("meta_got", { n: (j.data.items || []).length })); render();
+    });
+  };
+  $("#mqGo").onclick = function () { go(false); };
+  $("#mqFresh").onclick = function () { go(true); };
 }
 function kl(k) { return hasT("k_" + k) ? t("k_" + k) : String(k).replace(/_/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
 // Skrip video yang dipaparkan (untuk butang 🎞️ jana video storyboard)
@@ -781,6 +835,13 @@ function renderSettings() {
     '<div class="row wrap"><button class="btn primary" id="aiKeySave">' + t("save") + '</button><button class="btn" id="aiTest">' + t("ai_test") + '</button><button class="btn" id="aiCheck">' + t("ai_check") + '</button><button class="btn bad" id="aiKeyClear">' + t("ai_key_clear") + '</button></div>' +
     '<details class="howkey" open><summary>' + t("ai_howkey") + '</summary><ol class="how">' + [1, 2, 3, 4, 5].map(function (i) { return "<li>" + t("ai_k" + i) + "</li>"; }).join("") + '</ol></details>' +
     '<details class="howkey"><summary>' + t("ai_adv") + '</summary><label class="f" style="margin-top:8px"><span>' + t("ai_url") + '</span><input type="url" id="aiUrlIn" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(aiUrl()) + '"></label><button class="btn sm" id="aiSave">' + t("save") + '</button></details></div>' +
+    '<div class="panel" id="metaPanel"><div class="head"><h2>📡 ' + t("meta_title") + '</h2><span id="metaStat" class="chip">' + t("ai_unknown") + '</span></div>' +
+    '<div class="small muted" style="margin-bottom:10px">' + t("meta_desc") + '</div>' +
+    '<div class="grid2"><label class="f"><span>' + t("meta_token") + '</span><input type="password" id="metaTok" placeholder="EAA..." autocomplete="off"></label>' +
+    '<label class="f"><span>' + t("meta_igid") + '</span><input id="metaIg" inputmode="numeric" placeholder="' + esc(t("meta_igid_ph")) + '"></label></div>' +
+    '<div class="row wrap"><button class="btn primary" id="metaSave">' + t("meta_connect") + '</button><button class="btn" id="metaCheck">' + t("ai_check") + '</button><button class="btn bad" id="metaClear">' + t("meta_clear") + '</button></div>' +
+    '<details class="howkey" open><summary>' + t("meta_how") + '</summary><ol class="how">' + [1, 2, 3, 4, 5, 6].map(function (i) { return "<li>" + t("meta_h" + i) + "</li>"; }).join("") + '</ol><div class="small muted">' + t("meta_note") + '</div></details>' +
+    '<details class="howkey"><summary>' + t("meta_adv") + '</summary><label class="f" style="margin-top:8px"><span>Graph API</span><input id="metaVer" placeholder="v26.0"></label></details></div>' +
     '<div class="panel"><h2>' + t("publish") + '</h2><div class="small muted" style="margin-bottom:10px">' + t("publish_desc") + '</div><div class="row wrap"><button class="btn primary" id="exCfg">⬇ ' + t("export_cfg") + '</button><button class="btn" id="dropCfg">↺ ' + t("drop_local") + '</button><button class="btn bad" id="resetAll">' + t("reset_all") + "</button></div></div>" +
     '<div class="panel"><h2>' + t("about") + '</h2><ul class="bul small"><li>' + t("about_1") + "</li><li>" + t("about_2") + "</li><li>" + t("about_3") + "</li></ul></div></div>";
   $("#pF").onsubmit = function (e) {
@@ -807,6 +868,7 @@ function renderSettings() {
   $("#stAdd").onclick = staffForm;
   $("#aiSave").onclick = function () { var c = cfgGet(); c.aiUrl = $("#aiUrlIn").value.trim(); cset("mk_cfg", c); toast(t("saved")); render(); };
   bindAiPanel();
+  bindMetaPanel();
   $("#exCfg").onclick = function () {
     var cfg = { profile: P(), staff: staffList(), aiUrl: aiUrl() };
     download("config.js", "// config.js - konfigurasi kongsi: profil perniagaan dan senarai staf (kata laluan disimpan sebagai cincangan, bukan teks biasa).\n// Owner boleh ubah melalui Tetapan, kemudian Eksport config.js dan ganti fail ini di GitHub.\nwindow.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n", "text/javascript");
@@ -833,6 +895,28 @@ function bindAiPanel() {
   };
   $("#aiKeyClear").onclick = function () { if (!confirm(t("ai_key_clear") + "?")) return; aiCall({ aiAction: "setKey", clear: true }, function (j) { if (j) { show(j.data); toast(t("saved")); } }); };
   $("#aiTest").onclick = function () { var b = $("#aiTest"); b.disabled = true; toast(t("ai_testing")); aiCall({ aiAction: "testKey" }, function (j) { b.disabled = false; if (j) toast(t("ai_test_ok") + " (" + j.data.model + ")"); }); };
+}
+// Sambungan Meta: token disimpan dalam Script Properties melalui proksi; laman hanya nampak status dan nama akaun.
+function bindMetaPanel() {
+  var stat = $("#metaStat"); if (!stat) return;
+  var show = function (d) {
+    if (!d) return;
+    var a = d.acct || {};
+    stat.className = "chip " + (d.hasToken ? "ok" : "warn");
+    stat.textContent = d.hasToken ? t("meta_on") + (a.igUser ? " · @" + a.igUser + " (" + Number(a.followers || 0).toLocaleString() + ")" : "") : t("meta_off");
+    if (d.ver) $("#metaVer").placeholder = d.ver;
+    if (a.igId) $("#metaIg").placeholder = a.igId;
+  };
+  var check = function (quiet) { if (!aiUrl()) { stat.textContent = t("ai_no_url"); return; } aiCall({ aiAction: "metaStatus" }, function (j) { if (j) show(j.data); }, quiet); };
+  if (SESSION_PW) check(true);
+  $("#metaCheck").onclick = function () { check(false); };
+  $("#metaSave").onclick = function () {
+    var tok = $("#metaTok").value.trim(), ig = $("#metaIg").value.trim(), ver = $("#metaVer").value.trim();
+    if (!tok && !ver && !ig && !/ok/.test(stat.className)) return toast(t("meta_need_tok"), true);
+    var b = $("#metaSave"); b.disabled = true;
+    aiCall({ aiAction: "metaSet", token: tok, igId: ig, ver: ver }, function (j) { b.disabled = false; if (!j) return; $("#metaTok").value = ""; show(j.data); toast(t("meta_saved", { u: (j.data.acct || {}).igUser || "" })); });
+  };
+  $("#metaClear").onclick = function () { if (!confirm(t("meta_clear") + "?")) return; aiCall({ aiAction: "metaSet", clear: true }, function (j) { if (j) { show(j.data); toast(t("saved")); } }); };
 }
 function roleOfStaff(s) { return /^(owner|manager|viewer)$/.test(s.role) ? s.role : "staff"; }
 function pwModal(id) {
